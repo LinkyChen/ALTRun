@@ -25,6 +25,11 @@ namespace ALTRun.Services
 
         public string FilePath => _filePath;
 
+        // S4 频次脏标志：记录上次成功写盘的条目内容。
+        // 原实现每次 ConfigManager.Save() 都无条件全量重写频次文件，且 SavedAt = DateTime.Now
+        // 保证内容必然变化——即使频次根本没变，文件同步 / 杀软 / 网盘每次都会看到变更。
+        private string? _lastWrittenPayload;
+
         public FrequencyStore(string appDir)
         {
             _filePath = Path.Combine(appDir, FileName);
@@ -54,8 +59,21 @@ namespace ALTRun.Services
                 foreach (var entry in data.Items)
                 {
                     if (entry == null) continue;
-                    if (!string.IsNullOrWhiteSpace(entry.Id)) _byId[entry.Id] = entry.Freq;
-                    if (!string.IsNullOrWhiteSpace(entry.ShortCut)) _byShortCut[entry.ShortCut] = entry.Freq;
+                    // 重复键（手工编辑/历史迁移产生）时保留频次较大者，避免后写覆盖前写导致数据丢失
+                    if (!string.IsNullOrWhiteSpace(entry.Id))
+                    {
+                        if (!_byId.TryGetValue(entry.Id, out int existingFreq) || entry.Freq > existingFreq)
+                        {
+                            _byId[entry.Id] = entry.Freq;
+                        }
+                    }
+                    if (!string.IsNullOrWhiteSpace(entry.ShortCut))
+                    {
+                        if (!_byShortCut.TryGetValue(entry.ShortCut, out int existingFreq) || entry.Freq > existingFreq)
+                        {
+                            _byShortCut[entry.ShortCut] = entry.Freq;
+                        }
+                    }
                 }
 
                 AppLog.Write($"[ALTRun] 独立频次已加载: {data.Items.Count} 项 ({FilePath})");
@@ -88,28 +106,46 @@ namespace ALTRun.Services
             }
         }
 
-        /// <summary>把当前快捷项列表的频次写回 ALTRun_Freq.json（全量覆盖，原子写）。</summary>
+        /// <summary>
+        /// 把当前快捷项列表的频次写回 ALTRun_Freq.json（全量覆盖，原子写）。
+        /// S4：频次内容没变时直接跳过写盘（SavedAt 也只在内容真正变化时更新），
+        /// 消除"每次保存配置都重写频次文件"的写放大。
+        /// </summary>
         public void SaveFrom(IEnumerable<ShortCutItem> items)
         {
             try
             {
+                var entries = (items ?? Enumerable.Empty<ShortCutItem>())
+                    .Where(x => x != null)
+                    .Select(x => new FrequencyEntry
+                    {
+                        Id = x.Id,
+                        ShortCut = x.ShortCut,
+                        Freq = x.Freq
+                    })
+                    .ToList();
+
+                // 脏标志比较：序列化条目本体（不含 SavedAt）作为指纹
+                string payload = JsonSerializer.Serialize(entries);
+                if (string.Equals(payload, _lastWrittenPayload, StringComparison.Ordinal))
+                {
+                    return; // 频次没变，不写盘
+                }
+
                 var data = new FrequencyData
                 {
                     Version = 1,
+                    // SavedAt 与文件内容一起保持稳定：仅频次真正变化时才更新
                     SavedAt = DateTime.Now,
-                    Items = (items ?? Enumerable.Empty<ShortCutItem>())
-                        .Where(x => x != null)
-                        .Select(x => new FrequencyEntry
-                        {
-                            Id = x.Id,
-                            ShortCut = x.ShortCut,
-                            Freq = x.Freq
-                        })
-                        .ToList()
+                    Items = entries
                 };
 
                 string json = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
                 WriteAllTextAtomic(_filePath, json);
+
+                // 指纹必须在写盘成功后才更新：若上面抛异常（磁盘满/被占用），
+                // 下次 Save 仍会重试；提前更新会让本次频次变化被永久跳过。
+                _lastWrittenPayload = payload;
             }
             catch (Exception ex)
             {
@@ -117,41 +153,10 @@ namespace ALTRun.Services
             }
         }
 
+        /// <summary>原子写盘收编到 AtomicFile（原先与 ConfigManager 各有一份逐行相同的实现）。</summary>
         private static void WriteAllTextAtomic(string path, string content)
         {
-            string tempPath = path + ".tmp";
-            File.WriteAllText(tempPath, content, Encoding.UTF8);
-
-            if (File.Exists(path))
-            {
-                try
-                {
-                    File.Replace(tempPath, path, null);
-                    return;
-                }
-                catch (Exception ex)
-                {
-                    // FAT32 / 网络盘不支持 Replace，退回 Move 覆盖
-                    AppLog.Write($"[ALTRun] 独立频次 File.Replace 失败，改用 Move: {ex.Message}");
-                }
-            }
-
-            try
-            {
-                File.Move(tempPath, path, overwrite: true);
-            }
-            catch
-            {
-                try
-                {
-                    File.Delete(tempPath);
-                }
-                catch (Exception cleanupEx)
-                {
-                    AppLog.Write($"[ALTRun] 独立频次清理临时文件失败: {cleanupEx.Message}");
-                }
-                throw;
-            }
+            AtomicFile.WriteAllText(path, content, "独立频次");
         }
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -118,6 +119,25 @@ namespace ALTRun.Services
             catch (Exception ex)
             {
                 AppLog.Write($"打开链接失败: {url}", ex);
+
+                // 与其余提示统一走主题确认窗：优先用当前激活窗口作 Owner（无则回退主窗口）
+                try
+                {
+                    var app = System.Windows.Application.Current;
+                    var owner = app?.Windows.OfType<System.Windows.Window>().FirstOrDefault(w => w.IsActive) ?? app?.MainWindow;
+                    if (owner != null)
+                    {
+                        ALTRun.Views.ConfirmDialogWindow.Confirm(owner, AppStrings.TipTitle,
+                            string.Format(AppStrings.OpenLinkFailedFormat, ex.Message, url),
+                            AppStrings.BtnGotIt, string.Empty, focusSecondary: false);
+                        return;
+                    }
+                }
+                catch
+                {
+                    // 取不到宿主窗口时退回系统 MessageBox 兜底
+                }
+
                 WpfMessageBox.Show(string.Format(AppStrings.OpenLinkFailedFormat, ex.Message, url), AppStrings.AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }

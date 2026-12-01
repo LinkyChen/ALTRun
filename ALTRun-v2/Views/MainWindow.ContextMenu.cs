@@ -59,7 +59,14 @@ namespace ALTRun.Views
                 var item = FindVisualParent<ListBoxItem>(dep);
                 if (item != null && item.DataContext is ShortCutItem shortcut)
                 {
-                    ResultListBox.SelectedItem = shortcut;
+                    // 必须同步“逻辑选中索引”，不能只设 SelectedItem：
+                    // 回车/空格执行走的是 GetSelectedResultItem()，读的是 _selectedResultIndex。
+                    // 只改 SelectedItem 时，右键第 5 行后直接回车执行的仍是上一次的选中项（与鼠标所指不一致）。
+                    int idx = ResultListBox.Items.IndexOf(shortcut);
+                    if (idx >= 0)
+                    {
+                        SetSelectedResult(idx);
+                    }
                     ShowItemContextMenu(shortcut, item);
                     e.Handled = true;
                 }
@@ -205,7 +212,10 @@ namespace ALTRun.Views
                 }
             }
 
-            MessageBox.Show(string.Format(AppStrings.OpenFolderFailedFormat, item.CommandLine, item.WorkingDir), AppStrings.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+            // 与其他提示统一走主题确认窗（原来这里是系统 MessageBox）
+            ConfirmDialogWindow.Confirm(this, AppStrings.TipTitle,
+                string.Format(AppStrings.OpenFolderFailedFormat, item.CommandLine, item.WorkingDir),
+                AppStrings.OkButton, string.Empty, focusSecondary: false);
         }
 
         private static string? ResolveTargetDirectory(ShortCutItem item)

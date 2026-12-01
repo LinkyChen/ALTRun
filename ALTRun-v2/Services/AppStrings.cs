@@ -56,6 +56,8 @@ namespace ALTRun.Services
         public const string NewShortCutName = "新快捷方式";
         public const string SavedMessage = "快捷项修改已保存！";
         public const string AddedMessage = "已新增快捷方式！";
+        /// <summary>保存前的必填校验：快捷词/名称为空会生成永远搜不到的条目。</summary>
+        public const string EmptyRequiredMessage = "快捷词和名称都不能为空。\n\n快捷词为空时主界面永远搜索不到该条目，右键菜单也会少一项。";
         public const string DeleteConfirmFormat = "确定要删除快捷项 [{0}] 吗？";
         public const string DeleteConfirmTitle = "确认删除";
         public const string HotKeyNeedModifier = "请至少勾选一个修饰键（例如 Alt 或 Ctrl）！";
@@ -122,6 +124,13 @@ namespace ALTRun.Services
 
         // ── 文件未找到 ────────────────────────────────────────
         public const string FileNotFound = "未找到该条目，删除or检查？";
+        /// <summary>目标存在但没有权限（UAC 被拒以外的 ERROR_ACCESS_DENIED）。此时不该引导用户删除条目。</summary>
+        public const string AccessDeniedTip = "启动失败：没有访问权限。\n\n该条目本身有效，无需删除；可尝试 Ctrl+回车 以管理员身份运行。";
+        /// <summary>用户在 UAC 弹窗里点了"否"。这不是条目失效，绝不能落到"未找到→删除"链路。</summary>
+        public const string OperationCancelled = "操作已取消（已拒绝管理员权限请求）。";
+        /// <summary>系统级启动失败（无法归类为"找不到"或"没权限"）。</summary>
+        public const string LaunchFailedTip = "启动失败：系统未能执行该条目。\n\n该条目本身未被判定为失效，可检查快捷词/命令行是否正确。";
+        public const string BtnGotIt = "知道了";
         public const string DeleteItemButton = "删除";
         public const string CheckItemButton = "检查";
         public const string DeleteItemTitle = "确认删除条目";
@@ -194,11 +203,18 @@ namespace ALTRun.Services
         // 用全角空格补齐为 3 个字符宽，与"快捷词"等宽，保证冒号上下对齐
         public const string LabelName = "名　称:";
         public const string LabelCommandLine = "命令行:";
+        public const string LabelParamType = "参数类型:";
         public const string BtnBrowseFile = "📄 选择文件...";
         public const string BtnBrowseFolder = "📁 选择目录...";
         public const string TooltipBrowseFile = "直接浏览并选取可执行程序(.exe)、桌面快捷方式(.lnk)或任意文档";
         public const string TooltipBrowseFolder = "选取常用文件夹目录";
         public const string BtnSaveEdit = "✔ 保存修改";
+
+        // ── 快捷词查重（保存 / 导入）─────────────────────────
+        public const string ShortcutConflictTitle = "快捷词冲突";
+        public const string ShortcutConflictFormat = "快捷词 [{0}] 已被条目“{1}”占用。\n\n两条同快捷词的条目搜索时会并列出现，实际执行哪条取决于频次排序，表现为“时灵时不灵”。\n\n建议自动改为不冲突的快捷词: {2}";
+        public const string ShortcutConflictAutoRename = "自动改名";
+        public const string ShortcutConflictBackEdit = "返回修改";
 
         // 列表查重（按目标路径）
         public const string BtnDedup = "查重合并";

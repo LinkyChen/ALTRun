@@ -509,16 +509,17 @@ namespace ALTRun.Services
                 persistFile.Load(lnkPath, 0);
 
                 var link = (IShellLinkW)shellLink;
-                var sbPath = new StringBuilder(260);
+                // 使用 32768（扩展 MAX_PATH）而非 260，避免长路径 / UNC 路径被截断
+                var sbPath = new StringBuilder(32768);
                 var findData = new WIN32_FIND_DATAW();
                 link.GetPath(sbPath, sbPath.Capacity, out findData, 0);
                 target = sbPath.ToString();
 
-                var sbArgs = new StringBuilder(1024);
+                var sbArgs = new StringBuilder(32768);
                 link.GetArguments(sbArgs, sbArgs.Capacity);
                 arguments = sbArgs.ToString();
 
-                var sbDir = new StringBuilder(260);
+                var sbDir = new StringBuilder(32768);
                 link.GetWorkingDirectory(sbDir, sbDir.Capacity);
                 workingDir = sbDir.ToString();
 

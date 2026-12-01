@@ -407,4 +407,105 @@
                 </Setter.Value>
             </Setter>
         </Style>
+    <!-- ══ 全局按钮样式 ═════════════════════════════════════════════════
+         原先 ModernBtn/AccentBtn 完整模板在 ManageWindow、ScanAppsWindow、AddShortcutWindow
+         各复制一份且细节漂移（Padding 14,9 vs 14,8），对话框的 PrimaryBtn/SecondaryBtn/
+         DangerBtn/TipButton 又是另一套复制体（聚焦反馈一个有白框一个没有）。
+         此处收编为唯一定义：窗口级删除复制体后按原键名解析到 App 级资源。
+         对话框按钮规格统一为 104×38（在各自 XAML 上设置）。 -->
+
+    <!-- 现代按钮基样式（次按钮外观）：灰底描边 + 悬停主题色描边 + 聚焦白色 2px 描边 -->
+    <Style x:Key="ModernBtn" TargetType="{x:Type Button}">
+        <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
+        <Setter Property="Foreground" Value="{DynamicResource BtnFg}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BtnBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="14,8"/>
+        <Setter Property="Margin" Value="4,0"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="btnBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6"
+                            Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="btnBorder" Property="Background" Value="{DynamicResource HoverBgBrush}"/>
+                            <Setter TargetName="btnBorder" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="btnBorder" Property="Background" Value="{DynamicResource HighlightBgBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsFocused" Value="True">
+                            <Setter TargetName="btnBorder" Property="BorderBrush" Value="#FFFFFF"/>
+                            <Setter TargetName="btnBorder" Property="BorderThickness" Value="2"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="btnBorder" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 强调按钮（主题色实底；2px 透明描边预留给聚焦白框反馈） -->
+    <Style x:Key="AccentBtn" TargetType="{x:Type Button}" BasedOn="{StaticResource ModernBtn}">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="btnBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="Transparent"
+                            BorderThickness="2"
+                            CornerRadius="6"
+                            Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="btnBorder" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                            <Setter TargetName="btnBorder" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="btnBorder" Property="Opacity" Value="0.85"/>
+                        </Trigger>
+                        <Trigger Property="IsFocused" Value="True">
+                            <Setter TargetName="btnBorder" Property="BorderBrush" Value="#FFFFFF"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="btnBorder" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 对话框按钮：直接派生自全局定义，不再各自复制模板 -->
+    <Style x:Key="PrimaryBtn" TargetType="{x:Type Button}" BasedOn="{StaticResource AccentBtn}"/>
+    <Style x:Key="SecondaryBtn" TargetType="{x:Type Button}" BasedOn="{StaticResource ModernBtn}"/>
+    <!-- 危险操作按钮（删除确认）：红色实底 -->
+    <Style x:Key="DangerBtn" TargetType="{x:Type Button}" BasedOn="{StaticResource AccentBtn}">
+        <Setter Property="Background" Value="#E5484D"/>
+        <Setter Property="Foreground" Value="#FFFFFF"/>
+    </Style>
+    <!-- 提示窗按钮：沿用全局强调 / 次按钮外观 -->
+    <Style x:Key="TipButton" TargetType="{x:Type Button}" BasedOn="{StaticResource AccentBtn}"/>
+    <Style x:Key="TipButtonSecondary" TargetType="{x:Type Button}" BasedOn="{StaticResource ModernBtn}"/>
 </ResourceDictionary>

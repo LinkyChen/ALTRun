@@ -150,7 +150,7 @@ namespace ALTRun.Views
             if (GetSelectedResultItem() is ShortCutItem item)
             {
                 string param = _currentResult.ExtractedParam;
-                bool success = CommandExecutor.Execute(item, param, runAsAdmin, out string? errorMessage);
+                bool success = CommandExecutor.Execute(item, param, runAsAdmin, out string? errorMessage, out ExecFailReason reason);
 
                 if (success)
                 {
@@ -163,10 +163,22 @@ namespace ALTRun.Views
                     App.Config.MarkDirty();
                     HideWindow();
                 }
-                else if (!string.IsNullOrEmpty(errorMessage))
+                else if (reason == ExecFailReason.TargetMissing)
                 {
-                    ShowMissingFileTip(errorMessage, item);
+                    // 只有"确实找不到目标"才提示"删除 or 检查"——这条提示带删除按钮，误判会引导误删
+                    ShowMissingFileTip(errorMessage ?? AppStrings.FileNotFound, item);
                 }
+                else if (reason == ExecFailReason.AccessDenied && !string.IsNullOrEmpty(errorMessage))
+                {
+                    // 没有权限：条目本身有效，提示窗不给删除按钮，避免误导
+                    ShowMissingFileTip(errorMessage, item, canDelete: false);
+                }
+                else if (reason == ExecFailReason.Other)
+                {
+                    // 其它未知失败：给中性提示，同样不提供删除按钮
+                    ShowMissingFileTip(AppStrings.LaunchFailedTip, item, canDelete: false);
+                }
+                // UserCancelled：用户已主动拒绝 UAC，静默返回，不弹任何窗口
             }
         }
 

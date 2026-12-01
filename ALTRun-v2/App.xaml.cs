@@ -146,28 +146,31 @@ namespace ALTRun
             // 加载配置
             Config.Load();
 
-            // 配置损坏时已自动备份原文件，这里明确告知用户备份位置：避免"我的快捷方式莫名全没了"的误解，
-            // 也给出恢复路径。开机静默启动时不打扰用户（备份文件就在程序目录，随时可取）。
-            if (Config.CorruptConfigBackupPath != null && !isSilentStartup)
+            // 配置损坏时已自动备份原文件，稍后（主窗口就绪后）明确告知用户备份位置：
+            // 避免"我的快捷方式莫名全没了"的误解，也给出恢复路径。
+            // 开机静默启动时不打扰用户（备份文件就在程序目录，随时可取）。
+            bool hasCorruptNotice = Config.CorruptConfigBackupPath != null && !isSilentStartup;
+
+            // 启动主搜索窗（静默常驻右下角托盘，不弹窗打扰用户，极速待命）
+            var mainWindow = new MainWindow();
+            MainWindow = mainWindow;
+            mainWindow.InitializeBackgroundTray();
+
+            // 损坏告知改走主题确认窗：主窗口此时已就绪，可作 Owner；
+            // 原来这里是系统 MessageBox（白底），与托盘/管理中心弹窗视觉不一致
+            if (hasCorruptNotice)
             {
                 try
                 {
-                    System.Windows.MessageBox.Show(
+                    ConfirmDialogWindow.Confirm(mainWindow, AppStrings.ConfigCorruptTitle,
                         string.Format(AppStrings.ConfigCorruptMessageFormat, Config.CorruptConfigBackupPath),
-                        AppStrings.ConfigCorruptTitle,
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                        AppStrings.OkButton, string.Empty, focusSecondary: false);
                 }
                 catch (Exception ex)
                 {
                     AppLog.Write($"[ALTRun] App.xaml.cs:119 提示配置备份失败: {ex.Message}");
                 }
             }
-
-            // 启动主搜索窗（静默常驻右下角托盘，不弹窗打扰用户，极速待命）
-            var mainWindow = new MainWindow();
-            MainWindow = mainWindow;
-            mainWindow.InitializeBackgroundTray();
 
             // 首次运行向导（如果是全新运行无配置，引导用户扫描已安装软件；但若为开机静默启动，绝不弹窗打扰用户）
             if (Config.IsFirstRun && !isSilentStartup)
@@ -212,9 +215,17 @@ namespace ALTRun
                     {
                         Current?.Dispatcher?.Invoke(() =>
                         {
-                            string msg = string.Format(AppStrings.UpdateNewVersionBodyFormat, info.CurrentVersion, info.LatestVersion);
+                            // 与管理中心/托盘"检查更新"同一套主题确认窗：
+                            // 原来这里是系统 MessageBox，同一功能三个入口出现两种视觉。
+                            // 右"否"默认聚焦：空格/回车/Esc 都能取消，避免误开链接。
+                            var owner = Current.MainWindow;
+                            if (owner == null) return;
 
-                            if (System.Windows.MessageBox.Show(msg, AppStrings.UpdateTitleNewVersion, MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                            string msg = string.Format(AppStrings.UpdateNewVersionBodyFormat, info.CurrentVersion, info.LatestVersion);
+                            bool open = ConfirmDialogWindow.Confirm(owner, AppStrings.UpdateTitleSoftware,
+                                msg, AppStrings.YesButton, AppStrings.NoButton,
+                                focusSecondary: true, swapButtonColors: true);
+                            if (open)
                             {
                                 UpdateCheckerService.OpenUrl(info.ReleaseUrl);
                             }
@@ -236,6 +247,29 @@ namespace ALTRun
                     });
                 }
             });
+        }
+
+        /// <summary>
+        /// 打开"扫描已装软件"窗口（单例）：已打开则置前并重扫一次（保证"已存在"状态与
+        /// 最新配置一致），否则新建。原托盘入口每次 new 一个无 Owner 的窗口，
+        /// 可重复打开多个，且导入完成后已打开的管理中心列表不会刷新。
+        /// </summary>
+        public static void OpenScanAppsWindow()
+        {
+            foreach (Window win in Current.Windows)
+            {
+                if (win is ScanAppsWindow scanWin)
+                {
+                    scanWin.ReactivateAndRescan();
+                    return;
+                }
+            }
+
+            var newScanWin = new ScanAppsWindow
+            {
+                Owner = Current.MainWindow
+            };
+            newScanWin.Show();
         }
 
         public static void OpenManageWindow(Models.ShortCutItem? itemToEdit = null, bool addNew = false)

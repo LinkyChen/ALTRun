@@ -249,7 +249,35 @@ namespace ALTRun.Services
                 else if (!char.IsDigit(c) && c != '.' && c != '(' && c != ')' && c != ' ')
                     return false;
             }
-            return hasOp;
+            if (!hasOp) return false;
+
+            // 日期不是算式：2026-11-28 完全符合"数字 + 运算符"，会被算成 1987 并霸占候选第 1 位。
+            // 三段纯数字（用 - 或 / 连接，且首尾有一段是 4 位年份）按日期处理，交回正常搜索；
+            // 需要强制计算时仍可用 "=" 前缀（=2026-11-28）绕开这个判断。
+            if (LooksLikeDate(text)) return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// 形如 2026-11-28 / 2026/11/28 / 11-28-2026 的日期；要求至少一段是 4 位年份，
+        /// 避免把 "1-2-3" 这种正常算式误判成日期而漏算。
+        /// </summary>
+        private static bool LooksLikeDate(string text)
+        {
+            string[] parts = text.Trim().Split('-', '/');
+            if (parts.Length != 3) return false;
+
+            foreach (string part in parts)
+            {
+                if (part.Length == 0 || part.Length > 4) return false;
+                foreach (char c in part)
+                {
+                    if (!char.IsDigit(c)) return false;
+                }
+            }
+
+            return parts[0].Length == 4 || parts[2].Length == 4;
         }
 
         private static string? TryEvaluateMath(string expr)

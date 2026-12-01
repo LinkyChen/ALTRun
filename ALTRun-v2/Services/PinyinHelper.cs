@@ -106,13 +106,18 @@ namespace ALTRun.Services
                     for (int b = 0; b + 1 < byteCount; b += 2)
                     {
                         int code = (byteBuffer[b] << 8) | byteBuffer[b + 1];
-                        for (int s = 0; s < 23; s++)
+                        // 二分查找边界表（SecPosValueList 严格升序，24 个边界对应 23 个声母分区）。
+                        // 目标：找到最后一个 SecPosValueList[idx] <= code 的 idx，且 code < SecPosValueList[idx+1]。
+                        int idx = Array.BinarySearch(SecPosValueList, code);
+                        if (idx < 0)
                         {
-                            if (code >= SecPosValueList[s] && code < SecPosValueList[s + 1])
-                            {
-                                sb.Append(FirstLetterList[s]);
-                                break;
-                            }
+                            // 未命中边界：insertionPoint 是第一个 > code 的索引，减 1 得到最后一个 <= code 的索引
+                            idx = ~idx - 1;
+                        }
+                        // idx 有效、落在声母分区内、且未超出最后一个边界
+                        if (idx >= 0 && idx < FirstLetterList.Length && code < SecPosValueList[idx + 1])
+                        {
+                            sb.Append(FirstLetterList[idx]);
                         }
                     }
                     runStart = -1;

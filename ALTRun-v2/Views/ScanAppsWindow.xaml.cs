@@ -9,7 +9,6 @@ using System.Windows.Data;
 using System.Windows.Media;
 using ALTRun.Models;
 using ALTRun.Services;
-using WpfMessageBox = System.Windows.MessageBox;
 
 namespace ALTRun.Views
 {
@@ -32,21 +31,28 @@ namespace ALTRun.Views
         {
             try
             {
+                // 全部画刷（含 RowBg/HeaderBg/RowAltBg 等表格派生色）统一由
+                // ThemeManager.ApplyTheme 计算，窗口不再维护私有覆盖层，
+                // 保证与 ManageWindow 同一主题下表格颜色一致、热切换不残留。
                 var theme = ThemeManager.GetTheme(App.Config.Settings.Theme, App.Config.Settings.DarkMode);
                 ThemeManager.ApplyTheme(this, theme);
-
-                Resources["WindowBg"] = new SolidColorBrush(theme.BgColor);
-                Resources["CardBg"] = new SolidColorBrush(theme.CardBgColor);
-                Resources["RowBg"] = new SolidColorBrush(theme.CardBgColor);
-                Resources["BorderBrush"] = new SolidColorBrush(theme.BorderColor);
-                Resources["TextPrimary"] = new SolidColorBrush(theme.TextColor);
-                Resources["TextSecondary"] = new SolidColorBrush(theme.TextMutedColor);
-                Resources["TextMuted"] = new SolidColorBrush(theme.TextMutedColor);
-                Resources["AccentBrush"] = new SolidColorBrush(theme.AccentColor);
             }
             catch (Exception ex)
             {
                 AppLog.Write($"[ALTRun] ScanAppsWindow.xaml.cs:47 静默异常: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 单例重新激活入口（托盘再次点击"扫描已装软件"时调用）：
+        /// 置前并重扫一次，保证"已存在"状态与最新配置一致；正在扫描中则只置前。
+        /// </summary>
+        public void ReactivateAndRescan()
+        {
+            Activate();
+            if (GridApps.Visibility == Visibility.Visible)
+            {
+                _ = StartScanAsync();
             }
         }
 
@@ -138,62 +144,50 @@ namespace ALTRun.Views
             var selectedItems = _allScannedItems.Where(x => x.IsSelected).ToList();
             if (selectedItems.Count == 0)
             {
-                WpfMessageBox.Show(AppStrings.PleaseSelectSoftware, AppStrings.TipTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+                ConfirmDialogWindow.Confirm(this, AppStrings.TipTitle, AppStrings.PleaseSelectSoftware,
+                    AppStrings.OkButton, string.Empty, focusSecondary: false);
                 return;
             }
 
             int count = 0;
             try
             {
-                var currentList = App.Config.Settings.ShortCuts;
-                // CommandLine 可能因手工编辑配置而为 null，直接 .Trim() 会抛空引用（整个导入按钮失灵）
-                var existingPaths = new HashSet<string>(
-                    currentList.Select(x => (x.CommandLine ?? "").Trim().Trim('\"')),
-                    StringComparer.OrdinalIgnoreCase);
-
-                foreach (var item in selectedItems)
-                {
-                    if (existingPaths.Contains(item.TargetPath))
-                    {
-                        continue; // 避免重复
-                    }
-
-                    var newItem = new ShortCutItem
-                    {
-                        Name = item.Name,
-                        ShortCut = (item.ShortCut ?? "").ToLowerInvariant(),
-                        CommandLine = item.TargetPath,
-                        WorkingDir = string.IsNullOrWhiteSpace(item.WorkingDir) ? System.IO.Path.GetDirectoryName(item.TargetPath) ?? "" : item.WorkingDir,
-                        Freq = 0
-                    };
-
-                    currentList.Add(newItem);
-                    existingPaths.Add(item.TargetPath);
-                    count++;
-                }
-
-                if (count > 0)
-                {
-                    App.Config.RefreshPinyinCache();
-                    App.Config.Save();
-                }
+                // 导入逻辑统一收编到 ConfigManager.ImportScannedItems：
+                // 去重口径与拖放导入一致（展开环境变量后比较完整路径），
+                // 快捷词冲突自动加序号——原先此处只做裸 Trim 比较，会导入重复条目
+                count = App.Config.ImportScannedItems(selectedItems);
             }
             catch (Exception ex)
             {
                 AppLog.Write($"[ALTRun] ScanAppsWindow 导入已扫描软件失败: {ex.Message}");
-                WpfMessageBox.Show(AppStrings.ImportFailPrefix + ex.Message, AppStrings.MsgBoxTitleError, MessageBoxButton.OK, MessageBoxImage.Error);
+                ConfirmDialogWindow.Confirm(this, AppStrings.MsgBoxTitleError,
+                    AppStrings.ImportFailPrefix + ex.Message,
+                    AppStrings.OkButton, string.Empty, focusSecondary: false);
                 return;
             }
 
             if (count > 0)
             {
                 ImportedCount = count;
-                WpfMessageBox.Show(string.Format(AppStrings.ImportSelectedSuccessFormat, count), AppStrings.ImportSelectedSuccessTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+
+                // 导入成功后刷新所有已打开的管理中心列表（托盘入口是非模态的，
+                // 原实现只有模态路径 Owner 会刷新，用户会一直看到旧列表）。
+                // 模态路径下 Owner 会在对话框关闭后自行刷新，这里跳过避免刷两次。
+                foreach (var manageWin in System.Windows.Application.Current.Windows.OfType<ManageWindow>().ToList())
+                {
+                    if (ReferenceEquals(manageWin, Owner)) continue;
+                    manageWin.RefreshListExternal();
+                }
+
+                ConfirmDialogWindow.Confirm(this, AppStrings.ImportSelectedSuccessTitle,
+                    string.Format(AppStrings.ImportSelectedSuccessFormat, count),
+                    AppStrings.OkButton, string.Empty, focusSecondary: false);
                 SafeClose(true);
             }
             else
             {
-                WpfMessageBox.Show(AppStrings.AlreadyImported, AppStrings.TipTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+                ConfirmDialogWindow.Confirm(this, AppStrings.TipTitle, AppStrings.AlreadyImported,
+                    AppStrings.OkButton, string.Empty, focusSecondary: false);
             }
         }
 

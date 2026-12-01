@@ -37,9 +37,8 @@ namespace ALTRun.Views
 
             Owner = owner;
 
-            // 跟随宿主显示器居中
-            Rect area = WindowHelper.GetWorkArea(owner);
-            MaxHeight = Math.Max(240, area.Height - 40);
+            // 跟随宿主显示器居中（收编到 WindowHelper.CenterInWorkArea，三个对话框共用）
+            WindowHelper.CenterInWorkArea(this, owner, minMaxHeight: 240);
 
             if (focusSecondary && !single)
             {
@@ -70,10 +69,6 @@ namespace ALTRun.Views
 
             Loaded += (_, _) =>
             {
-                double left = area.Left + (area.Width - ActualWidth) / 2;
-                double top = area.Top + (area.Height - ActualHeight) / 2;
-                Left = Math.Max(area.Left, left);
-                Top = Math.Max(area.Top, top);
                 (focusSecondary && !single ? BtnSecondary : BtnPrimary).Focus();
             };
         }

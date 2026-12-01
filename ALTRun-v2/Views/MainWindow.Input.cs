@@ -215,19 +215,10 @@ namespace ALTRun.Views
             }
         }
 
+        // 路径归一化收编到 ConfigManager.NormalizeCommandLinePath，
+        // 与扫描导入 / 向导导入共用同一去重口径（原先各处实现不一致会产生重复条目）
         private static string NormalizeDropPath(string? path)
-        {
-            if (string.IsNullOrWhiteSpace(path)) return string.Empty;
-            string expanded = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
-            try
-            {
-                return Path.GetFullPath(expanded);
-            }
-            catch
-            {
-                return expanded;
-            }
-        }
+            => ConfigManager.NormalizeCommandLinePath(path);
 
         private void Window_Drop(object sender, System.Windows.DragEventArgs e)
         {
@@ -280,7 +271,10 @@ namespace ALTRun.Views
                             App.Config.RefreshPinyinCache(item);
                         }
                         anyAdded = true;
-                        MessageBox.Show(string.Format(AppStrings.ImportSuccessFormat, imported.Count), AppStrings.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+                        // 与管理中心导入同一套主题提示窗（原来这里是系统 MessageBox）
+                        ConfirmDialogWindow.Confirm(this, AppStrings.ImportTitle,
+                            string.Format(AppStrings.ImportSuccessFormat, imported.Count),
+                            AppStrings.OkButton, string.Empty, focusSecondary: false);
                     }
                     continue;
                 }
@@ -307,10 +301,10 @@ namespace ALTRun.Views
                     {
                         string body = string.Format(AppStrings.SendToReplaceFormat,
                             existing.ShortCut, existing.Name, existing.CommandLine);
-                        // 不带 owner：冷启动时主窗口隐藏在托盘，以隐藏窗口为 owner 弹窗可能不置顶
-                        var answer = MessageBox.Show(body, AppStrings.SendToReplaceTitle,
-                            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-                        if (answer != MessageBoxResult.Yes) continue; // 否：保留原项
+                        // 右"否"默认聚焦（对齐系统 MessageBox 的默认 No）：误按回车也不会覆盖原项
+                        bool replace = ConfirmDialogWindow.Confirm(this, AppStrings.SendToReplaceTitle, body,
+                            AppStrings.YesButton, AppStrings.NoButton, focusSecondary: true);
+                        if (!replace) continue; // 否：保留原项
 
                         existing.Name = name;
                         existing.CommandLine = command;
@@ -342,7 +336,13 @@ namespace ALTRun.Views
                 if (!usedPaths.Add(normalized))
                 {
                     var duplicate = shortcuts.FirstOrDefault(s => string.Equals(NormalizeDropPath(s.CommandLine), normalized, StringComparison.OrdinalIgnoreCase));
-                    if (duplicate != null) duplicate.Freq++;
+                    if (duplicate != null)
+                    {
+                        duplicate.Freq++;
+                        // 只提升了频次、没有新增条目时 anyAdded 仍为 false，不会走到下面的 Save()；
+                        // 若这里不打脏标记，频次改动会一直留在内存里，退出时 FlushPendingSave 因 _isDirty=false 也不写盘。
+                        App.Config.MarkDirty();
+                    }
                     continue;
                 }
 

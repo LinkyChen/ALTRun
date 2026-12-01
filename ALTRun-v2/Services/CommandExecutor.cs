@@ -1,4 +1,5 @@
 ﻿using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -8,14 +9,40 @@ using ALTRun.Models;
 
 namespace ALTRun.Services
 {
+    /// <summary>
+    /// 启动失败的原因分类。区分它们很重要：只有"目标真的不存在"才该提示"删除 or 检查"，
+    /// 用户取消 UAC、没有权限都不是条目失效，把它们一律当成"未找到"会引导用户误删条目。
+    /// </summary>
+    public enum ExecFailReason
+    {
+        None = 0,
+        /// <summary>目标文件/路径不存在（ERROR_FILE_NOT_FOUND=2 / ERROR_PATH_NOT_FOUND=3 等）</summary>
+        TargetMissing,
+        /// <summary>没有访问权限（ERROR_ACCESS_DENIED=5）</summary>
+        AccessDenied,
+        /// <summary>用户在 UAC 弹窗里点了"否"（ERROR_CANCELLED=1223）</summary>
+        UserCancelled,
+        /// <summary>其它未知失败</summary>
+        Other
+    }
+
     public static class CommandExecutor
     {
+        private const int ErrorFileNotFound = 2;
+        private const int ErrorPathNotFound = 3;
+        private const int ErrorAccessDenied = 5;
+        private const int ErrorCancelled = 1223;
+
         public static bool Execute(ShortCutItem item, string userArg, bool runAsAdmin = false)
-            => Execute(item, userArg, runAsAdmin, out _);
+            => Execute(item, userArg, runAsAdmin, out _, out _);
 
         public static bool Execute(ShortCutItem item, string userArg, bool runAsAdmin, out string? errorMessage)
+            => Execute(item, userArg, runAsAdmin, out errorMessage, out _);
+
+        public static bool Execute(ShortCutItem item, string userArg, bool runAsAdmin, out string? errorMessage, out ExecFailReason reason)
         {
             errorMessage = null;
+            reason = ExecFailReason.None;
 
             if (item == null || string.IsNullOrWhiteSpace(item.CommandLine))
                 return false;
@@ -155,17 +182,77 @@ namespace ALTRun.Services
             }
             catch (Exception ex)
             {
+                // 用户点了 UAC 的"否"：这是最容易被误判成"未找到"的情形。
+                // 必须立刻返回，既不能再走 TrySplitAndRun（会再弹一次 UAC），
+                // 更不能返回"未找到→删除"的提示把用户引向误删。
+                if (IsUserCancelled(ex))
+                {
+                    reason = ExecFailReason.UserCancelled;
+                    errorMessage = AppStrings.OperationCancelled;
+                    AppLog.Write($"[ALTRun] 用户取消管理员权限请求: {targetCmd}");
+                    return false;
+                }
+
                 // 如果直接启动失败（例如带有参数被写在同一行），尝试拆分 FileName 和 Arguments
-                if (TrySplitAndRun(targetCmd, finalArgs, item.WorkingDir, runAsAdmin, windowStyle, createNoWindow))
+                if (TrySplitAndRun(targetCmd, finalArgs, item.WorkingDir, runAsAdmin, windowStyle, createNoWindow, out Exception? splitError))
                 {
                     item.Freq++;
                     return true;
                 }
 
-                errorMessage = AppStrings.FileNotFound;
-                AppLog.Write($"Failed to execute: {targetCmd}, error: {ex.Message}");
+                // 优先用拆分重试的异常做分类：它才对应真正的失败目标（首次异常的 FileName 可能是整行）
+                Exception effective = splitError ?? ex;
+                if (IsUserCancelled(effective))
+                {
+                    reason = ExecFailReason.UserCancelled;
+                    errorMessage = AppStrings.OperationCancelled;
+                    return false;
+                }
+
+                reason = ClassifyFailure(effective);
+                errorMessage = reason == ExecFailReason.AccessDenied
+                    ? AppStrings.AccessDeniedTip
+                    : AppStrings.FileNotFound;
+
+                AppLog.Write($"Failed to execute: {targetCmd}, reason={reason}, error: {effective.Message}");
                 return false;
             }
+        }
+
+        /// <summary>UAC 被拒绝时 Win32Exception.NativeErrorCode 为 1223 (ERROR_CANCELLED)。</summary>
+        private static bool IsUserCancelled(Exception ex)
+        {
+            return ex is Win32Exception win32 && win32.NativeErrorCode == ErrorCancelled;
+        }
+
+        /// <summary>
+        /// 把异常归类：只有"确实找不到目标"才允许进入删除引导。
+        /// 分类不清的一律归 Other，让调用方走中性提示，绝不默认成"未找到"。
+        /// </summary>
+        private static ExecFailReason ClassifyFailure(Exception ex)
+        {
+            if (ex is Win32Exception win32)
+            {
+                switch (win32.NativeErrorCode)
+                {
+                    case ErrorFileNotFound:
+                    case ErrorPathNotFound:
+                        return ExecFailReason.TargetMissing;
+                    case ErrorAccessDenied:
+                        return ExecFailReason.AccessDenied;
+                    case ErrorCancelled:
+                        return ExecFailReason.UserCancelled;
+                    default:
+                        return ExecFailReason.Other;
+                }
+            }
+
+            if (ex is FileNotFoundException || ex is DirectoryNotFoundException)
+                return ExecFailReason.TargetMissing;
+
+            // UseShellExecute=true 时找不到可执行文件抛的是 System.ComponentModel.Win32Exception(2)，
+            // 但系统也为"文件关联失效"等情况抛 InvalidOperationException，后者不是"条目失效"。
+            return ExecFailReason.Other;
         }
 
         private static bool RunInTerminal(string command, bool runAsAdmin)
@@ -205,8 +292,9 @@ namespace ALTRun.Services
             }
         }
 
-        private static bool TrySplitAndRun(string fullCmd, string extraArgs, string workingDir, bool runAsAdmin, ProcessWindowStyle windowStyle = ProcessWindowStyle.Normal, bool createNoWindow = false)
+        private static bool TrySplitAndRun(string fullCmd, string extraArgs, string workingDir, bool runAsAdmin, ProcessWindowStyle windowStyle, bool createNoWindow, out Exception? error)
         {
+            error = null;
             try
             {
                 fullCmd = fullCmd.Trim();
@@ -269,8 +357,10 @@ namespace ALTRun.Services
                 Process.Start(psi);
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                // 把异常交给调用方分类，避免"拆分也失败"被一律当成"未找到"
+                error = ex;
                 return false;
             }
         }

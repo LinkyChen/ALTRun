@@ -8,8 +8,8 @@ namespace ALTRun.Views
 {
     /// <summary>
     /// 删除条目确认窗口：展示待删条目的快捷词 / 名称 / 命令行，
-    /// 左侧“删除”按钮（默认聚焦，空格/回车/鼠标均可触发），右侧“取消”按钮。
-    /// 结果通过 DialogResult 返回：true=删除，false=取消。
+    /// 默认聚焦右侧“取消”（安全动作）；“删除”不带 IsDefault，回车不会再删，
+    /// 只能鼠标点击或按 Del 键触发。结果通过 DialogResult 返回：true=删除，false=取消。
     /// </summary>
     public partial class DeleteConfirmWindow : Window
     {
@@ -32,9 +32,8 @@ namespace ALTRun.Views
             TxtCommandLine.Text = item?.CommandLine ?? string.Empty;
             Owner = owner;
 
-            // 跟随宿主的显示器，避免副屏呼出时窗口跑回主屏
-            Rect area = WindowHelper.GetWorkArea(owner);
-            MaxHeight = Math.Max(220, area.Height - 40);
+            // 跟随宿主显示器居中（收编到 WindowHelper.CenterInWorkArea，三个对话框共用）
+            WindowHelper.CenterInWorkArea(this, owner, minMaxHeight: 220);
 
             try
             {
@@ -46,6 +45,10 @@ namespace ALTRun.Views
                 AppLog.Write($"[DeleteConfirm] 主题应用失败: {ex.Message}");
             }
 
+            // 打开瞬间的键盘抑制（收编到 WindowHelper.SuppressInitialKeys，与 TipWindow 共用）：
+            // 用户按住回车执行条目时系统会持续投递重复 KeyDown，落到删除按钮上就会误删
+            WindowHelper.SuppressInitialKeys(this);
+
             PreviewKeyDown += (_, e) =>
             {
                 if (e.Key == Key.Escape)
@@ -53,16 +56,22 @@ namespace ALTRun.Views
                     DialogResult = false;
                     Close();
                     e.Handled = true;
+                    return;
+                }
+
+                // 防误删：只有明确按 Del 才删除（回车/空格不再触发删除）
+                if (e.Key == Key.Delete)
+                {
+                    DialogResult = true;
+                    Close();
+                    e.Handled = true;
                 }
             };
 
             Loaded += (_, _) =>
             {
-                double left = area.Left + (area.Width - ActualWidth) / 2;
-                double top = area.Top + (area.Height - ActualHeight) / 2;
-                Left = Math.Max(area.Left, left);
-                Top = Math.Max(area.Top, top);
-                BtnDelete.Focus();
+                // 默认焦点给“取消”，按住回车的重复消息即使落下也只是取消
+                BtnCancel.Focus();
             };
         }
 

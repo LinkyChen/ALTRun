@@ -36,8 +36,16 @@ namespace ALTRun.Services
         private bool _isDirty;
         private const int SaveDelayMs = 1500;
 
+        // 只读降级：配置文件本次读不出来（杀软/网盘长期占用）时置位。
+        // 一旦置位，任何 Save() 都必须直接返回——否则内存里那份"10 条默认项"会覆盖用户真实配置，
+        // 那正是 H2 想避免的数据永久丢失，只是换了一条 Trigger（隐藏窗口改尺寸、执行快捷项、切主题都会触发）。
+        private bool _readOnlyMode;
+
         public AppSettings Settings { get; private set; } = new();
         public bool IsFirstRun { get; private set; } = false;
+
+        /// <summary>本次启动是否进入只读降级模式（配置被占用，读不到也绝不写盘）。</summary>
+        public bool IsReadOnlyMode => _readOnlyMode;
 
         public ConfigManager()
         {
@@ -93,7 +101,11 @@ namespace ALTRun.Services
 
                 case ConfigLoadResult.Locked:
                     // 文件被占用（杀软扫描 / 网盘同步 / 断电恢复中）：只读降级，本次不写盘，避免把真实数据写坏。
+                    // 必须真正置位 _readOnlyMode：仅"不主动 Save"是挡不住的，执行快捷项 / 切主题 /
+                    // 隐藏窗口改尺寸都会走 MarkDirty→Save，把内存里的默认项写回磁盘。
                     IsFirstRun = false;
+                    _readOnlyMode = true;
+                    AppLog.Write("[ALTRun] 配置文件被占用，进入只读降级模式：本次启动不会写盘");
                     if (Settings.ShortCuts.Count == 0)
                     {
                         Settings.ShortCuts = GenerateModernDefaultShortcuts();
@@ -227,8 +239,16 @@ namespace ALTRun.Services
                 // （Freq 全为 0），也能在这里把历史使用次数找回来。
                 _freqStore.ApplyTo(Settings.ShortCuts);
 
-                // 确保系统级现代快捷方式开箱即用，无感修复历史遗留失效配置
-                configChanged |= EnsureSystemShortcuts(Settings.ShortCuts);
+                // 确保系统级现代快捷方式开箱即用，无感修复历史遗留失效配置。
+                // 但"用户主动清空列表"（"ShortCuts": []）必须尊重：此时补齐十条系统项等于改写用户意图。
+                if (settings.ShortCuts.Count == 0)
+                {
+                    AppLog.Write("[ALTRun] 配置中 ShortCuts 为空（用户主动清空），跳过系统项补齐");
+                }
+                else
+                {
+                    configChanged |= EnsureSystemShortcuts(Settings.ShortCuts);
+                }
 
                 RefreshPinyinCache();
 
@@ -275,6 +295,13 @@ namespace ALTRun.Services
         /// </summary>
         public void Save()
         {
+            // 只读降级：本次启动根本没读到用户配置，磁盘上的才是真数据，绝不能拿内存里的默认项覆盖它。
+            if (_readOnlyMode)
+            {
+                AppLog.Write("[ALTRun] 只读降级模式，本次跳过配置写盘（保护磁盘上的真实配置）");
+                return;
+            }
+
             // 计时器属于创建它的 UI 线程；后台线程（如向导自动导入）调用 Save 时直接 Stop 会抛
             // InvalidOperationException，因此这里必须容错——即使停不掉，OnSaveTimerTick 也会因 _isDirty
             // 已置 false 而什么都不做。
@@ -287,16 +314,28 @@ namespace ALTRun.Services
                 AppLog.Write($"[ALTRun] ConfigManager 停止延迟保存计时器失败: {ex.Message}");
             }
 
-            _isDirty = false;
+            bool written = false;
             try
             {
                 var options = new JsonSerializerOptions { WriteIndented = true };
                 string json = JsonSerializer.Serialize(Settings, options);
                 WriteAllTextAtomic(_jsonConfigPath, json);
+                written = true;
             }
             catch (Exception ex)
             {
                 AppLog.Write($"[ALTRun] ConfigManager.cs:164 静默异常: {ex.Message}");
+            }
+
+            // 只有确实写盘成功才清脏标记：写失败（目标被独占 / 目录只读）时保留 _isDirty，
+            // 下一次 MarkDirty 或退出前的 FlushPendingSave 还能再试一次，改动不会被静默丢弃。
+            if (written)
+            {
+                _isDirty = false;
+            }
+            else
+            {
+                _isDirty = true;
             }
 
             // 频次同步写入独立文件：exe 更新时只替换 exe，这个文件不动，历史使用次数就不会丢。
@@ -304,46 +343,11 @@ namespace ALTRun.Services
         }
 
         /// <summary>
-        /// 原子写盘：先写同目录临时文件，再一次性替换目标文件。
-        /// 避免"写到一半被断电/杀软中断"生成半截 JSON——那正是下次启动被判为配置损坏的根因。
+        /// 原子写盘：收编到 AtomicFile（原先与 FrequencyStore 各有一份逐行相同的实现）。
         /// </summary>
         private static void WriteAllTextAtomic(string path, string content)
         {
-            string tempPath = path + ".tmp";
-            File.WriteAllText(tempPath, content, Encoding.UTF8);
-
-            if (File.Exists(path))
-            {
-                try
-                {
-                    // File.Replace 是真正的原子替换（同时保留原文件 ACL）
-                    File.Replace(tempPath, path, null);
-                    return;
-                }
-                catch (Exception ex)
-                {
-                    // FAT32 / 部分网络盘不支持 Replace，退回 Move 覆盖
-                    AppLog.Write($"[ALTRun] ConfigManager File.Replace 失败，改用 Move: {ex.Message}");
-                }
-            }
-
-            try
-            {
-                File.Move(tempPath, path, overwrite: true);
-            }
-            catch (Exception)
-            {
-                // 彻底写不进去（目标被独占、目录只读等）：清掉临时文件，避免目录里堆积 .tmp
-                try
-                {
-                    File.Delete(tempPath);
-                }
-                catch (Exception cleanupEx)
-                {
-                    AppLog.Write($"[ALTRun] ConfigManager 清理临时文件失败: {cleanupEx.Message}");
-                }
-                throw;
-            }
+            AtomicFile.WriteAllText(path, content, "ALTRun");
         }
 
         /// <summary>
@@ -351,6 +355,9 @@ namespace ALTRun.Services
         /// </summary>
         public void MarkDirty()
         {
+            // 只读降级时不必排队：Save 一定会被拦下，白白起一个 1.5s 的计时器没有意义。
+            if (_readOnlyMode) return;
+
             _isDirty = true;
 
             // DispatcherTimer 必须挂在有消息循环的 UI 线程上：若从后台线程首次创建，
@@ -394,6 +401,145 @@ namespace ALTRun.Services
             {
                 Save();
             }
+        }
+
+        /// <summary>
+        /// 删除条目（主界面右键 / 未找到提示 / 管理中心按钮与列表右键共用）。
+        /// 按 Id 定位（搜索结果项是克隆副本，Id 已随拷贝带出），Id 对不上时回退按引用定位，
+        /// 仍找不到则记日志并跳过，绝不误删。删除后刷新拼音缓存并保存。返回是否真的删除。
+        /// </summary>
+        public bool RemoveItem(ShortCutItem item)
+        {
+            if (item == null) return false;
+
+            var all = Settings.ShortCuts;
+            var original = all.FirstOrDefault(x => x.Id == item.Id)
+                           ?? all.FirstOrDefault(x => ReferenceEquals(x, item));
+
+            if (original == null)
+            {
+                AppLog.Write($"[ALTRun] ConfigManager.RemoveItem 未找到待删条目 Id={item.Id} ShortCut={item.ShortCut}");
+                return false;
+            }
+
+            all.Remove(original);
+            RefreshPinyinCache();
+            Save();
+            return true;
+        }
+
+        /// <summary>
+        /// 命令行路径归一化：去引号、展开环境变量、取完整路径。用于导入去重比较。
+        /// 统一口径后，路径带 %ProgramFiles% 环境变量的条目与展开后的同一路径会被判为相同，
+        /// 而裸 Trim 比较识别不了这种重复（会导入重复条目）。
+        /// </summary>
+        internal static string NormalizeCommandLinePath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+            string expanded = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+            try
+            {
+                return Path.GetFullPath(expanded);
+            }
+            catch
+            {
+                return expanded;
+            }
+        }
+
+        /// <summary>
+        /// 导入扫描结果（扫描窗 / 欢迎向导共用，原先两处各自实现且去重口径不一致）。
+        /// 去重统一用 NormalizeCommandLinePath（与拖放导入同一口径）；
+        /// 快捷词冲突自动加序号（EnsureUniqueShortcut，与扫描生成时同一避让规则）。
+        /// 导入成功返回新增条数（0 表示全部为重复）。
+        /// </summary>
+        public int ImportScannedItems(IEnumerable<ScannedAppItem> items)
+        {
+            if (items == null) return 0;
+
+            var existingPaths = new HashSet<string>(
+                Settings.ShortCuts.Select(x => NormalizeCommandLinePath(x.CommandLine)),
+                StringComparer.OrdinalIgnoreCase);
+
+            int count = 0;
+            foreach (var item in items)
+            {
+                if (item.IsAlreadyExists) continue;
+
+                // 扫描后配置可能又变化过（如托盘非模态导入），按统一口径再核一遍
+                string target = NormalizeCommandLinePath(item.TargetPath);
+                if (existingPaths.Contains(target)) continue;
+
+                // 快捷词列可在扫描窗手工编辑，导入时与现有配置撞词会生成歧义条目（搜索并列、执行看频次排序）；
+                // 与管理中心保存同一套避让口径（自动加序号 aa→aa2），批量导入静默处理
+                string rawKey = (item.ShortCut ?? "").Trim().ToLowerInvariant();
+                string uniqueKey = EnsureUniqueShortcut(rawKey);
+                if (!string.Equals(uniqueKey, rawKey, StringComparison.Ordinal))
+                {
+                    AppLog.Write($"[ALTRun] 扫描导入快捷词冲突，已自动改名: {rawKey} -> {uniqueKey} ({item.Name})");
+                }
+
+                var newItem = new ShortCutItem
+                {
+                    Name = item.Name,
+                    ShortCut = uniqueKey,
+                    CommandLine = item.TargetPath,
+                    WorkingDir = string.IsNullOrWhiteSpace(item.WorkingDir)
+                        ? Path.GetDirectoryName(item.TargetPath) ?? ""
+                        : item.WorkingDir,
+                    Freq = 0
+                };
+
+                Settings.ShortCuts.Add(newItem);
+                RefreshPinyinCache(newItem);
+                existingPaths.Add(target);
+                count++;
+            }
+
+            if (count > 0)
+            {
+                RefreshPinyinCache();
+                Save();
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// 查找与指定快捷词冲突的现有条目名称；无冲突返回 null。
+        /// 比较口径与扫描导入 GenerateSmartShortcut 一致：忽略大小写与首尾空白。
+        /// </summary>
+        public string? FindShortcutConflictOwner(string shortcut, ShortCutItem? exclude = null)
+        {
+            string key = (shortcut ?? "").Trim();
+            if (key.Length == 0) return null;
+
+            var match = Settings.ShortCuts.FirstOrDefault(x =>
+                x != exclude &&
+                string.Equals((x.ShortCut ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase));
+            return match?.Name;
+        }
+
+        /// <summary>
+        /// 快捷词冲突时自动加序号（复用扫描导入 GenerateSmartShortcut 的避让口径：aa → aa2 → aa3…），
+        /// 返回不与现有条目冲突的快捷词。exclude 用于编辑自身时排除原条目。
+        /// </summary>
+        public string EnsureUniqueShortcut(string shortcut, ShortCutItem? exclude = null)
+        {
+            string baseKey = (shortcut ?? "").Trim();
+            if (baseKey.Length == 0) return baseKey;
+
+            bool IsUsed(string key) => Settings.ShortCuts.Any(x =>
+                x != exclude &&
+                string.Equals((x.ShortCut ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase));
+
+            string candidate = baseKey;
+            int counter = 2;
+            while (IsUsed(candidate))
+            {
+                candidate = $"{baseKey}{counter}";
+                counter++;
+            }
+            return candidate;
         }
 
         public void RefreshPinyinCache()

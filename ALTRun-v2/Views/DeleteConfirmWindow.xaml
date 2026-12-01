@@ -30,73 +30,8 @@
         <SolidColorBrush x:Key="AccentHoverBrush" Color="#7DD3FC"/>
         <SolidColorBrush x:Key="AccentTextBrush" Color="#0B1220"/>
 
-        <Style x:Key="DangerBtn" TargetType="Button">
-            <Setter Property="Background" Value="#E5484D"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="btnBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="Transparent"
-                                BorderThickness="2"
-                                CornerRadius="6"
-                                Padding="12,6"
-                                SnapsToDevicePixels="True">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="btnBorder" Property="Opacity" Value="0.88"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="btnBorder" Property="Opacity" Value="0.72"/>
-                            </Trigger>
-                            <Trigger Property="IsFocused" Value="True">
-                                <Setter TargetName="btnBorder" Property="BorderBrush" Value="#FFFFFF"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="SecondaryBtn" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
-            <Setter Property="Foreground" Value="{DynamicResource BtnFg}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BtnBorder}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="btnBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Padding="12,6"
-                                SnapsToDevicePixels="True">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="btnBorder" Property="Opacity" Value="0.88"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="btnBorder" Property="Opacity" Value="0.72"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <!-- DangerBtn / SecondaryBtn 按钮样式已收编到 Themes/Controls.xaml（全局唯一定义），
+             此处按原键名解析到 App 级资源。 -->
     </Window.Resources>
 
     <Grid Margin="20">
@@ -153,13 +88,13 @@
                    FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"
                    Margin="0,14,0,0"/>
 
-        <!-- 按钮：左删除、右取消 -->
+        <!-- 按钮：左删除、右取消。删除不带 IsDefault（回车不再等于删除），
+             默认焦点在“取消”上；要删只能鼠标点或者按 Del 键（见 code-behind）。 -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button x:Name="BtnDelete"
                     Content="{x:Static svc:AppStrings.DeleteItemButton}"
                     Style="{StaticResource DangerBtn}"
                     Width="104" Height="38"
-                    IsDefault="true"
                     Margin="0,0,10,0"
                     Click="BtnDelete_Click"/>
             <Button x:Name="BtnCancel"

@@ -34,81 +34,8 @@
         <SolidColorBrush x:Key="AccentBrush" Color="#38BDF8"/>
         <SolidColorBrush x:Key="BadgeBg" Color="#3038BDF8"/>
 
-        <!-- 现代通用按钮样式 (统一 6px 圆角 + 悬停微高亮) -->
-        <Style x:Key="ModernBtn" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
-            <Setter Property="Foreground" Value="{DynamicResource BtnFg}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BtnBorder}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="14,9"/>
-            <Setter Property="Margin" Value="4,0"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="btnBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}"
-                                SnapsToDevicePixels="True">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="btnBorder" Property="Background" Value="{DynamicResource HoverBgBrush}"/>
-                                <Setter TargetName="btnBorder" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="btnBorder" Property="Background" Value="{DynamicResource HighlightBgBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="btnBorder" Property="Opacity" Value="0.5"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- 重点高亮按钮 -->
-        <Style x:Key="AccentBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="btnBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}"
-                                SnapsToDevicePixels="True">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="btnBorder" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
-                                <Setter TargetName="btnBorder" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="btnBorder" Property="Opacity" Value="0.85"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="btnBorder" Property="Opacity" Value="0.5"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <!-- ModernBtn / AccentBtn 按钮样式已收编到 Themes/Controls.xaml（全局唯一定义），
+             此处按原键名解析到 App 级资源，窗口不再保留复制体。 -->
     </Window.Resources>
 
     <Grid Margin="22">
@@ -444,6 +371,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -469,8 +397,18 @@
                     <Button Content="{x:Static svc:AppStrings.BtnBrowseFolder}" Style="{StaticResource ModernBtn}" Margin="0,0,10,0" Padding="14,8" FontSize="14" Click="BtnBrowseFolder_Click" ToolTip="{x:Static svc:AppStrings.TooltipBrowseFolder}"/>
                 </StackPanel>
 
+                <!-- 第三行: 参数类型（与"发送到"添加对话框四档参数对齐，
+                     扫描/旧配置导入的网址搜索类条目可在此改参数编码，无需手编 JSON） -->
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="{x:Static svc:AppStrings.LabelParamType}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,14,12,0"/>
+                <ComboBox x:Name="CmbParamType" Grid.Row="2" Grid.Column="1" Width="360" HorizontalAlignment="Left" FontSize="14" VerticalAlignment="Center" Margin="0,14,0,0" ToolTip="{x:Static svc:AppStrings.AddShortcutHint}">
+                    <ComboBoxItem Content="{x:Static svc:AppStrings.ParamTypeNone}" Tag="ptNone" IsSelected="True"/>
+                    <ComboBoxItem Content="{x:Static svc:AppStrings.ParamTypeNoEncoding}" Tag="ptNoEncoding"/>
+                    <ComboBoxItem Content="{x:Static svc:AppStrings.ParamTypeUrlQuery}" Tag="ptURLQuery"/>
+                    <ComboBoxItem Content="{x:Static svc:AppStrings.ParamTypeUtf8Query}" Tag="ptUTF8Query"/>
+                </ComboBox>
+
                 <!-- 保存修改按钮 -->
-                <Button Grid.Row="0" Grid.RowSpan="2" Grid.Column="4" Content="{x:Static svc:AppStrings.BtnSaveEdit}" Style="{StaticResource AccentBtn}" VerticalAlignment="Stretch" Padding="28,0" FontSize="16" Click="BtnSaveEdit_Click"/>
+                <Button Grid.Row="0" Grid.RowSpan="3" Grid.Column="4" Content="{x:Static svc:AppStrings.BtnSaveEdit}" Style="{StaticResource AccentBtn}" VerticalAlignment="Stretch" Padding="28,0" FontSize="16" Click="BtnSaveEdit_Click"/>
             </Grid>
         </Border>
     </Grid>

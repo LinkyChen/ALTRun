@@ -119,7 +119,8 @@ namespace ALTRun.Views
             menu.Items.Add(itemManage);
 
             var itemScan = new MenuItem { Header = AppStrings.MenuScan };
-            itemScan.Click += (s, e) => new ScanAppsWindow().Show();
+            // 单例打开：已打开则置前并重扫，避免从托盘连点出现多个无 Owner 的扫描窗
+            itemScan.Click += (s, e) => App.OpenScanAppsWindow();
             menu.Items.Add(itemScan);
 
             menu.Items.Add(new Separator());
@@ -284,10 +285,16 @@ namespace ALTRun.Views
             try
             {
                 var info = await UpdateCheckerService.CheckForUpdatesAsync();
+
+                // 与管理中心走同一套深色主题确认窗（原来这里是系统 MessageBox，
+                // 同一功能出现两种视觉；批次八 统一弹窗时漏了托盘这条路径）。
+                // 右"否"默认聚焦：空格/回车/Esc/鼠标点击都能取消，避免误开链接。
                 if (info.HasUpdate)
                 {
                     string msg = string.Format(AppStrings.UpdateNewVersionBodyFormat, info.CurrentVersion, info.LatestVersion);
-                    if (MessageBox.Show(msg, AppStrings.UpdateTitleSoftware, MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                    bool open = ConfirmDialogWindow.Confirm(this, AppStrings.UpdateTitleSoftware,
+                        msg, AppStrings.YesButton, AppStrings.NoButton, focusSecondary: true, swapButtonColors: true);
+                    if (open)
                     {
                         UpdateCheckerService.OpenUrl(info.ReleaseUrl);
                     }
@@ -295,7 +302,9 @@ namespace ALTRun.Views
                 else
                 {
                     string msg = string.Format(AppStrings.UpdateLatestBodyFormat, info.CurrentVersion, UpdateCheckerService.RepoUrl);
-                    if (MessageBox.Show(msg, AppStrings.UpdateTitleVersion, MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                    bool open = ConfirmDialogWindow.Confirm(this, AppStrings.UpdateTitleVersion,
+                        msg, AppStrings.YesButton, AppStrings.NoButton, focusSecondary: true, swapButtonColors: true);
+                    if (open)
                     {
                         UpdateCheckerService.OpenUrl(UpdateCheckerService.RepoUrl);
                     }
@@ -303,7 +312,9 @@ namespace ALTRun.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show(AppStrings.UpdateErrorPrefix + ex.Message, AppStrings.MsgBoxTitleHint, MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppLog.Write($"[ALTRun] 托盘检查更新失败: {ex.Message}");
+                ConfirmDialogWindow.Confirm(this, AppStrings.MsgBoxTitleHint,
+                    AppStrings.UpdateErrorPrefix + ex.Message, AppStrings.OkButton, string.Empty, focusSecondary: false);
             }
         }
 

@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using ALTRun.Models;
 using ALTRun.Services;
-using WpfMessageBox = System.Windows.MessageBox;
 
 namespace ALTRun.Views
 {
@@ -32,42 +31,19 @@ namespace ALTRun.Views
             // UI 线程先取快照，后台只做磁盘扫描；共享配置的写入、缓存刷新与保存全部回到 UI 线程，
             // 避免后台直接替换列表/改缓存与搜索遍历并发。
             var existing = App.Config.Settings.ShortCuts.ToList();
-            var additions = await Task.Run(() =>
-            {
-                var scanned = AppScannerService.ScanInstalledApps(existing);
-                var existingPaths = new HashSet<string>(existing.Select(x => (x.CommandLine ?? "").Trim().Trim('\"')), StringComparer.OrdinalIgnoreCase);
-                var newItems = new List<ShortCutItem>();
+            var scanned = await Task.Run(() => AppScannerService.ScanInstalledApps(existing));
 
-                foreach (var item in scanned)
-                {
-                    if (existingPaths.Contains(item.TargetPath)) continue;
-
-                    newItems.Add(new ShortCutItem
-                    {
-                        Name = item.Name,
-                        ShortCut = (item.ShortCut ?? "").ToLowerInvariant(),
-                        CommandLine = item.TargetPath,
-                        WorkingDir = string.IsNullOrWhiteSpace(item.WorkingDir) ? Path.GetDirectoryName(item.TargetPath) ?? "" : item.WorkingDir,
-                        Freq = 0
-                    });
-                    existingPaths.Add(item.TargetPath);
-                }
-
-                return newItems;
-            });
-
-            int count = additions.Count;
-            existing.AddRange(additions);
-            App.Config.Settings.ShortCuts = existing;
-            foreach (var item in additions)
-            {
-                App.Config.RefreshPinyinCache(item);
-            }
-            App.Config.Save();
+            // 导入逻辑统一收编到 ConfigManager.ImportScannedItems（与扫描窗同一实现）：
+            // 去重口径与拖放导入一致，快捷词冲突自动加序号。
+            // 原先此处独立重写一遍"构造条目 + WorkingDir 兜底 + 裸 Trim 去重"。
+            int count = App.Config.ImportScannedItems(scanned);
 
             PnlScanning.Visibility = Visibility.Collapsed;
 
-            WpfMessageBox.Show(string.Format(AppStrings.WizardImportSuccessFormat, count) + AppStrings.WizardReadySuffix, AppStrings.WizardReadyTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+            // 与其余弹窗统一走主题确认窗（原来这里是系统 MessageBox）
+            ConfirmDialogWindow.Confirm(this, AppStrings.WizardReadyTitle,
+                string.Format(AppStrings.WizardImportSuccessFormat, count) + AppStrings.WizardReadySuffix,
+                AppStrings.OkButton, string.Empty, focusSecondary: false);
 
             SafeClose(true);
         }

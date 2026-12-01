@@ -19,13 +19,26 @@ namespace ALTRun.Services
     public static class AppLog
     {
         private const long MaxLogBytes = 1024 * 1024;   // 单文件上限 1MB
+        private const int RetainDays = 30;              // S4：历史日志保留天数
         private static readonly object SyncRoot = new();
 
         private static readonly string? LogDirectory = ResolveLogDirectory();
         private static bool _disabled;
+        private static bool _cleanupDone;
 
         /// <summary>写入一条普通事件日志。</summary>
         public static void Write(string message) => Write(message, null);
+
+        /// <summary>
+        /// 调试诊断日志：仅 Debug 构建落盘，发布版默认关闭。
+        /// 高频选中/点击诊断（如 [ManageSel]）原先每次行点击都同步写盘，日志量可观。
+        /// </summary>
+        public static void WriteDebug(string message)
+        {
+#if DEBUG
+            Write(message);
+#endif
+        }
 
         /// <summary>写入一条日志；<paramref name="ex"/> 不为空时追加异常类型与堆栈。</summary>
         public static void Write(string message, Exception? ex)
@@ -34,6 +47,14 @@ namespace ALTRun.Services
             Debug.WriteLine(ex == null ? message : $"{message} | {ex.GetType().Name}: {ex.Message}");
 #endif
             if (_disabled || LogDirectory == null) return;
+
+            // S4：首次写日志时顺带清理历史日志（原实现只滚动当天文件，
+            // 历史日期的 .log 永不清理，%LOCALAPPDATA%\ALTRun\logs\ 每天新增、无限累积）
+            if (!_cleanupDone)
+            {
+                _cleanupDone = true;
+                CleanupOldLogs();
+            }
 
             try
             {
@@ -101,6 +122,48 @@ namespace ALTRun.Services
             catch (Exception ex)
             {
                 Debug.WriteLine($"[ALTRun] 日志滚动失败: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 清理 N 天前的历史日志。文件名形如 yyyy-MM-dd.log / yyyy-MM-dd.log.1，
+        /// 日期解析失败的文件（非本程序命名）一律跳过不动。清理失败静默忽略，绝不影响主流程。
+        /// </summary>
+        private static void CleanupOldLogs()
+        {
+            try
+            {
+                if (LogDirectory == null || !Directory.Exists(LogDirectory)) return;
+
+                DateTime cutoff = DateTime.Today.AddDays(-RetainDays);
+                foreach (string file in Directory.GetFiles(LogDirectory))
+                {
+                    string name = Path.GetFileName(file);
+                    if (name.Length < 10) continue;
+
+                    if (!DateTime.TryParseExact(name.Substring(0, 10), "yyyy-MM-dd",
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            System.Globalization.DateTimeStyles.None, out DateTime date))
+                    {
+                        continue;
+                    }
+
+                    if (date >= cutoff) continue;
+
+                    try
+                    {
+                        File.Delete(file);
+                        Debug.WriteLine($"[ALTRun] 已清理过期日志: {name}");
+                    }
+                    catch
+                    {
+                        // 单个文件被占用等：跳过即可，下次启动再清
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[ALTRun] 清理历史日志失败: {ex.Message}");
             }
         }
     }

@@ -138,6 +138,47 @@ namespace ALTRun.Services
             return SystemParameters.WorkArea;
         }
 
+        /// <summary>
+        /// 对话框"工作区居中三件套"（ConfirmDialog / DeleteConfirm / TipWindow 原先各一份相同实现）：
+        /// 跟随宿主显示器限制 MaxHeight，并在 Loaded 后按实际尺寸居中
+        /// （SizeToContent 窗口必须等 Loaded 才拿得到实际尺寸）。
+        /// </summary>
+        /// <param name="window">待定位的对话框。</param>
+        /// <param name="owner">宿主窗口（决定跟随哪个显示器）。</param>
+        /// <param name="minMaxHeight">MaxHeight 下限，保证极矮屏幕上内容仍可滚动展示。</param>
+        /// <param name="margin">距工作区边缘的预留量。</param>
+        public static void CenterInWorkArea(Window window, Window owner, double minMaxHeight, double margin = 40)
+        {
+            Rect area = GetWorkArea(owner);
+            window.MaxHeight = Math.Max(minMaxHeight, area.Height - margin);
+
+            window.Loaded += (_, _) =>
+            {
+                double left = area.Left + (area.Width - window.ActualWidth) / 2;
+                double top = area.Top + (area.Height - window.ActualHeight) / 2;
+                window.Left = Math.Max(area.Left, left);
+                window.Top = Math.Max(area.Top, top);
+            };
+        }
+
+        /// <summary>
+        /// 窗口刚打开瞬间的键盘抑制（TipWindow / DeleteConfirmWindow 原先各一份相同实现）：
+        /// 用户按住回车执行条目时，系统会持续投递重复 KeyDown，这些消息若落在刚弹出的
+        /// 对话框按钮上会把按钮"按掉"（甚至误删）。suppressMs 毫秒内的 Enter/Space 一律忽略。
+        /// </summary>
+        public static void SuppressInitialKeys(Window window, int suppressMs = 250)
+        {
+            DateTime openedAt = DateTime.UtcNow;
+            window.PreviewKeyDown += (_, e) =>
+            {
+                if ((DateTime.UtcNow - openedAt).TotalMilliseconds < suppressMs &&
+                    (e.Key == System.Windows.Input.Key.Enter || e.Key == System.Windows.Input.Key.Space))
+                {
+                    e.Handled = true;
+                }
+            };
+        }
+
         private static bool TryGetWorkArea(IntPtr monitor, Window window, out Rect area)
         {
             area = Rect.Empty;

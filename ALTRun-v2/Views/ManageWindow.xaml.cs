@@ -10,7 +10,6 @@ using System.Windows.Media;
 using Color = System.Windows.Media.Color;
 using ALTRun.Models;
 using ALTRun.Services;
-using WpfMessageBox = System.Windows.MessageBox;
 using WpfOpenFileDialog = Microsoft.Win32.OpenFileDialog;
 using WpfSaveFileDialog = Microsoft.Win32.SaveFileDialog;
 
@@ -21,6 +20,12 @@ namespace ALTRun.Views
         private ObservableCollection<ShortCutItem> _viewList = new();
         private ShortCutItem? _selectedItem;
 
+        // 筛选输入防抖：快速连续输入时合并为一次 RefreshGrid，避免每个字符都重建全部行容器
+        private readonly System.Windows.Threading.DispatcherTimer _filterDebounceTimer = new()
+        {
+            Interval = TimeSpan.FromMilliseconds(120)
+        };
+
         // 通过“新建项”生成、但尚未点“保存修改”确认的占位项。
         // 再次点“新建项”时据此弹“是否保存新建项”提示；点保存修改或删除后清空。
         private ShortCutItem? _pendingNewItem;
@@ -28,10 +33,15 @@ namespace ALTRun.Views
         public ManageWindow(ShortCutItem? itemToEdit = null, bool addNew = false)
         {
             InitializeComponent();
-            AppLog.Write($"[ManageSel] ManageWindow 创建 Hash={GetHashCode()} addNew={addNew} itemToEdit={itemToEdit?.ShortCut}");
+            AppLog.WriteDebug($"[ManageSel] ManageWindow 创建 Hash={GetHashCode()} addNew={addNew} itemToEdit={itemToEdit?.ShortCut}");
             WindowHelper.FitToWorkArea(this);
             InitVersionInfo();
             InitHotKeyControls();
+            _filterDebounceTimer.Tick += (s, e) =>
+            {
+                _filterDebounceTimer.Stop();
+                RefreshGrid(TxtFilter.Text);
+            };
             // 主题统一在 Loaded 里应用一次：构造函数里再应用一次会重复创建约 30 个画刷、
             // 重复调用 DWM 并提前强制创建窗口句柄，是打开偏慢的次要原因。
 
@@ -68,11 +78,12 @@ namespace ALTRun.Views
 
             if (match != null)
             {
-                // TxtFilter.Text 赋空值本身就会触发 TextChanged → RefreshGrid，
-                // 无需在这里再显式刷新一次（重复重建 215 行 ItemsSource）。
+                // 清空筛选文本后显式重建列表（筛选已改为防抖，不能依赖 TextChanged 的立即副作用），
+                // 确保 _viewList 是完整列表，SelectItemByReference 才能按引用定位到目标项。
                 if (!string.IsNullOrEmpty(TxtFilter.Text))
                 {
                     TxtFilter.Text = string.Empty;
+                    RefreshGrid(string.Empty);
                 }
                 SelectItemByReference(match, focusEditor: true);
             }
@@ -94,7 +105,7 @@ namespace ALTRun.Views
 
         private void ManageWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            AppLog.Write($"[ManageSel] Loaded Hash={GetHashCode()} 存活ManageWindow数={System.Windows.Application.Current.Windows.OfType<ManageWindow>().Count()}");
+            AppLog.WriteDebug($"[ManageSel] Loaded Hash={GetHashCode()} 存活ManageWindow数={System.Windows.Application.Current.Windows.OfType<ManageWindow>().Count()}");
             // 绑定主题下拉选项
             CmbThemes.ItemsSource = ThemeManager.Themes;
             var currentTheme = ThemeManager.GetTheme(App.Config.Settings.Theme, App.Config.Settings.DarkMode);
@@ -207,6 +218,9 @@ namespace ALTRun.Views
 
         public void ApplyTheme(ThemeDefinition theme)
         {
+            // 全部画刷（含 RowBg/RowAltBg/HeaderBg/GridLine/BadgeBg 等表格派生色）
+            // 统一由 ThemeManager.ApplyTheme 计算，窗口不再维护私有覆盖层——
+            // 否则主界面热切换主题时这些键不会刷新，表格会残留旧主题颜色。
             ThemeManager.ApplyTheme(this, theme);
 
             if (CmbThemes != null && (CmbThemes.SelectedItem as ThemeDefinition)?.Id != theme.Id)
@@ -216,45 +230,6 @@ namespace ALTRun.Views
                 {
                     CmbThemes.SelectedItem = match;
                 }
-            }
-
-            // 表格行与边框特定对比配色
-            if (theme.IsDark)
-            {
-                Resources["RowBg"] = new SolidColorBrush(theme.CardBgColor);
-                Resources["RowAltBg"] = new SolidColorBrush(Color.FromRgb((byte)Math.Min(theme.CardBgColor.R + 6, 255),
-                                                                         (byte)Math.Min(theme.CardBgColor.G + 6, 255),
-                                                                         (byte)Math.Min(theme.CardBgColor.B + 8, 255)));
-                Resources["RowHoverBg"] = new SolidColorBrush(theme.HoverBgColor);
-                Resources["RowSelectedBg"] = new SolidColorBrush(theme.HighlightBgColor);
-                Resources["HeaderBg"] = new SolidColorBrush(theme.BgColor);
-                Resources["BtnBg"] = new SolidColorBrush(theme.CardBgColor);
-                Resources["BtnFg"] = new SolidColorBrush(theme.TextColor);
-                Resources["BtnBorder"] = new SolidColorBrush(theme.BorderColor);
-                Resources["GridLine"] = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
-                Resources["BadgeBg"] = new SolidColorBrush(theme.BadgeBgColor);
-            }
-            else
-            {
-                Resources["RowBg"] = new SolidColorBrush(Colors.White);
-                Resources["RowAltBg"] = new SolidColorBrush(Color.FromRgb(0xF8, 0xFA, 0xFC));
-                Resources["RowHoverBg"] = new SolidColorBrush(Color.FromRgb(0xEE, 0xF2, 0xF6));
-                Resources["RowSelectedBg"] = new SolidColorBrush(theme.HighlightBgColor);
-                Resources["HeaderBg"] = new SolidColorBrush(Color.FromRgb(0xEA, 0xED, 0xF4));
-                Resources["BtnBg"] = new SolidColorBrush(Color.FromRgb(0xEE, 0xF0, 0xF4));
-                Resources["BtnFg"] = new SolidColorBrush(theme.TextColor);
-                Resources["BtnBorder"] = new SolidColorBrush(theme.BorderColor);
-                Resources["GridLine"] = new SolidColorBrush(Color.FromArgb(0x18, 0x00, 0x00, 0x00));
-                Resources["BadgeBg"] = new SolidColorBrush(theme.BadgeBgColor);
-            }
-
-            try
-            {
-                DwmHelper.ApplyModernWindowStyles(this, theme.IsDark);
-            }
-            catch (Exception ex)
-            {
-                AppLog.Write($"[ALTRun] ManageWindow.xaml.cs:236 静默异常: {ex.Message}");
             }
         }
 
@@ -291,6 +266,12 @@ namespace ALTRun.Views
             CmbThemes.SelectedItem = nextTheme;
         }
 
+        /// <summary>供外部窗口（扫描窗等）导入完成后刷新列表，保留当前筛选词。</summary>
+        public void RefreshListExternal()
+        {
+            RefreshGrid(TxtFilter.Text);
+        }
+
         private void RefreshGrid(string filter = "")
         {
             var source = App.Config.Settings.ShortCuts;
@@ -309,7 +290,9 @@ namespace ALTRun.Views
 
         private void TxtFilter_TextChanged(object sender, TextChangedEventArgs e)
         {
-            RefreshGrid(TxtFilter.Text);
+            // 防抖：连续输入只在停顿后触发一次重建，避免快速输入时反复重建 DataGrid 行容器
+            _filterDebounceTimer.Stop();
+            _filterDebounceTimer.Start();
         }
 
         private void ShortcutGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -320,7 +303,7 @@ namespace ALTRun.Views
                 ? e.AddedItems[e.AddedItems.Count - 1] as ShortCutItem
                 : ShortcutGrid.SelectedItem as ShortCutItem;
 
-            AppLog.Write($"[ManageSel] SelectionChanged Added={e.AddedItems.Count} Removed={e.RemovedItems.Count} " +
+            AppLog.WriteDebug($"[ManageSel] SelectionChanged Added={e.AddedItems.Count} Removed={e.RemovedItems.Count} " +
                          $"SelectedItems={ShortcutGrid.SelectedItems.Count} -> {target?.ShortCut}");
             ApplySelection(target);
         }
@@ -375,7 +358,7 @@ namespace ALTRun.Views
             if (dep is DataGridRow row && row.DataContext is ShortCutItem item)
             {
                 int idx = IndexOfReference(item);
-                AppLog.Write($"[ManageSel] 点击行 ShortCut={item.ShortCut} idx={idx} rowIsSelected={row.IsSelected} " +
+                AppLog.WriteDebug($"[ManageSel] 点击行 ShortCut={item.ShortCut} idx={idx} rowIsSelected={row.IsSelected} " +
                              $"SelectedItem={(ShortcutGrid.SelectedItem as ShortCutItem)?.ShortCut} " +
                              $"SelectedItems={ShortcutGrid.SelectedItems.Count}");
 
@@ -407,7 +390,7 @@ namespace ALTRun.Views
                     r.DataContext is ShortCutItem it &&
                     !ReferenceEquals(it, current))
                 {
-                    AppLog.Write($"[ManageSel] 清除视觉残留: index={i} ShortCut={it.ShortCut}");
+                    AppLog.WriteDebug($"[ManageSel] 清除视觉残留: index={i} ShortCut={it.ShortCut}");
                     r.IsSelected = false;
                 }
             }
@@ -419,13 +402,56 @@ namespace ALTRun.Views
             // 清除挂起标记，避免下次点"新建项"把别的行内容误写回它。
             if (_pendingNewItem != null && !ReferenceEquals(item, _pendingNewItem))
             {
+                var abandoned = _pendingNewItem;
                 _pendingNewItem = null;
+
+                // 若一个字都没填就被放弃（点了别的行），把它从配置里摘掉，
+                // 否则配置里会留下 new / 新快捷方式 / 空命令行 的脏条目。
+                DiscardPlaceholder(abandoned);
             }
 
             _selectedItem = item;
             EditShortCut.Text = item?.ShortCut ?? string.Empty;
             EditName.Text = item?.Name ?? string.Empty;
             EditCommandLine.Text = item?.CommandLine ?? string.Empty;
+            SetSelectedParamType(item?.ParamType ?? ParamType.ptNone);
+        }
+
+        /// <summary>当前编辑表单选中的参数类型（四档，与"发送到"添加对话框一致）。</summary>
+        private ParamType GetSelectedParamType()
+        {
+            if (CmbParamType.SelectedItem is ComboBoxItem { Tag: string tag } &&
+                Enum.TryParse(tag, true, out ParamType pt))
+            {
+                return pt;
+            }
+            return ParamType.ptNone;
+        }
+
+        private void SetSelectedParamType(ParamType type)
+        {
+            string name = type.ToString();
+            foreach (ComboBoxItem comboItem in CmbParamType.Items.OfType<ComboBoxItem>())
+            {
+                if (string.Equals(comboItem.Tag as string, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    CmbParamType.SelectedItem = comboItem;
+                    return;
+                }
+            }
+            CmbParamType.SelectedIndex = 0;
+        }
+
+        /// <summary>
+        /// 丢弃"从未被填写过"的新建占位项。只处理原始占位值，用户真填了内容就保留（内容不能丢）。
+        /// </summary>
+        private void DiscardPlaceholder(ShortCutItem? item)
+        {
+            if (item == null || !IsUntouchedPlaceholder(item)) return;
+            if (!App.Config.Settings.ShortCuts.Remove(item)) return;
+
+            App.Config.Save();
+            AppLog.Write($"[ALTRun] 已丢弃未使用的新建占位项: {item.ShortCut}/{item.Name}");
         }
 
         private void BtnBrowseFile_Click(object sender, RoutedEventArgs e)
@@ -485,22 +511,88 @@ namespace ALTRun.Views
 
         private void BtnSaveEdit_Click(object sender, RoutedEventArgs e)
         {
+            string shortCut = EditShortCut.Text.Trim();
+            string name = EditName.Text.Trim();
+            string command = EditCommandLine.Text.Trim();
+
+            // 快捷词 / 名称为空会生成"主界面永远搜不到"的条目（而且 IsSpecialCommandItem 里
+            // cmd.Length == 0 还会让右键菜单少一项）。保存前统一拦住，避免脏数据落盘。
+            if (string.IsNullOrEmpty(shortCut) || string.IsNullOrEmpty(name))
+            {
+                ConfirmDialogWindow.Confirm(this, AppStrings.MsgBoxTitleHint, AppStrings.EmptyRequiredMessage,
+                    AppStrings.OkButton, string.Empty, focusSecondary: false);
+                if (string.IsNullOrEmpty(shortCut))
+                {
+                    EditShortCut.Focus();
+                    EditShortCut.SelectAll();
+                }
+                else
+                {
+                    EditName.Focus();
+                    EditName.SelectAll();
+                }
+                return;
+            }
+
+            // S1-3 快捷词查重：两条同快捷词条目搜索时并列出现、执行哪条取决于频次排序，
+            // 用户感知为"时灵时不灵"。保存前统一拦住：让用户选自动加序号或返回手改。
+            // 编辑自身时排除原条目（快捷词没改不应误报冲突）。
+            string? conflictOwner = App.Config.FindShortcutConflictOwner(shortCut, exclude: _selectedItem);
+            if (conflictOwner != null)
+            {
+                string autoKey = App.Config.EnsureUniqueShortcut(shortCut, exclude: _selectedItem);
+                bool autoRename = ConfirmDialogWindow.Confirm(this, AppStrings.ShortcutConflictTitle,
+                    string.Format(AppStrings.ShortcutConflictFormat, shortCut, conflictOwner, autoKey),
+                    AppStrings.ShortcutConflictAutoRename, AppStrings.ShortcutConflictBackEdit,
+                    focusSecondary: false);
+
+                if (!autoRename)
+                {
+                    EditShortCut.Focus();
+                    EditShortCut.SelectAll();
+                    return;
+                }
+
+                shortCut = autoKey;
+                EditShortCut.Text = autoKey;
+            }
+
             if (_selectedItem != null)
             {
-                AppLog.Write($"[ManageSel] 保存前 _selectedItem={_selectedItem.ShortCut} " +
+                // 保存过程中会重建列表（筛选状态），那会把 _selectedItem 清成 null，
+                // 因此先抓住局部引用，后面恢复选中还要用。
+                var saving = _selectedItem;
+
+                AppLog.WriteDebug($"[ManageSel] 保存前 _selectedItem={saving.ShortCut} " +
                              $"gridSelectedItem={(ShortcutGrid.SelectedItem as ShortCutItem)?.ShortCut} " +
                              $"selectedItems={ShortcutGrid.SelectedItems.Count}");
 
-                _selectedItem.ShortCut = EditShortCut.Text.Trim();
-                _selectedItem.Name = EditName.Text.Trim();
-                _selectedItem.CommandLine = EditCommandLine.Text.Trim();
+                saving.ShortCut = shortCut;
+                saving.Name = name;
+                saving.CommandLine = command;
+                saving.ParamType = GetSelectedParamType();
+
+                // 兜底：该项可能已被"丢弃未使用占位项"逻辑摘出配置（表格里还暂时显示着旧行），
+                // 直接保存会让改动落在一个不在配置里的对象上——静默丢失。这里先补回配置。
+                if (!App.Config.Settings.ShortCuts.Any(x => ReferenceEquals(x, saving)))
+                {
+                    App.Config.Settings.ShortCuts.Insert(0, saving);
+                    AppLog.Write($"[ALTRun] 保存时发现条目不在配置中，已补回: {saving.ShortCut}");
+                }
 
                 // 必须走 RefreshPinyinCache：它同时刷新拼音首字母与 4 个小写缓存（LowerShortCut / LowerName /
                 // LowerPinyinInitials / LowerPinyinShortcut）。只更新 PinyinInitials/PinyinShortcut 会漏掉小写缓存，
                 // 导致改名后主界面仍用旧关键词匹配——新名字搜不到，旧关键词却能搜到（搜索结果与显示内容不一致）。
                 // 单条编辑只需刷新这一项，不必重算整表。
-                App.Config.RefreshPinyinCache(_selectedItem);
+                App.Config.RefreshPinyinCache(saving);
                 App.Config.Save();
+
+                // 该项已通过“保存修改”确认，清除新建挂起标记（必须在重建列表前清，
+                // 否则 RefreshGrid 触发的 ApplySelection(null) 会把它清掉，顺序上更清晰）
+                if (ReferenceEquals(saving, _pendingNewItem))
+                {
+                    _pendingNewItem = null;
+                }
 
                 // ShortCutItem 已实现 INotifyPropertyChanged，上面改属性时四列绑定会自动刷新，
                 // 这里绝不能再调用 Items.Refresh() / RefreshGrid()：它们会重建全部行容器，
@@ -510,16 +602,13 @@ namespace ALTRun.Views
                 if (!string.IsNullOrWhiteSpace(TxtFilter.Text))
                 {
                     RefreshGrid(TxtFilter.Text);
+                    // 重建 ItemsSource 会清空 DataGrid 选中并触发 SelectionChanged(null)，
+                    // 三个编辑框瞬间变空（保存其实成功了，看起来像没保存）。这里按引用把选中恢复回来。
+                    SelectItemByReference(saving);
                 }
 
-                AppLog.Write($"[ManageSel] 保存后 selectedItems={ShortcutGrid.SelectedItems.Count} " +
+                AppLog.WriteDebug($"[ManageSel] 保存后 selectedItems={ShortcutGrid.SelectedItems.Count} " +
                              $"gridSelectedItem={(ShortcutGrid.SelectedItem as ShortCutItem)?.ShortCut}");
-
-                // 该项已通过“保存修改”确认，清除新建挂起标记
-                if (ReferenceEquals(_selectedItem, _pendingNewItem))
-                {
-                    _pendingNewItem = null;
-                }
 
                 ConfirmDialogWindow.Confirm(this, AppStrings.AppName, AppStrings.SavedMessage,
                     AppStrings.OkButton, string.Empty, focusSecondary: false);
@@ -529,21 +618,19 @@ namespace ALTRun.Views
                 // 若没有选中项，直接作为新增项保存
                 var newItem = new ShortCutItem
                 {
-                    ShortCut = EditShortCut.Text.Trim(),
-                    Name = EditName.Text.Trim(),
-                    CommandLine = EditCommandLine.Text.Trim(),
+                    ShortCut = shortCut,
+                    Name = name,
+                    CommandLine = command,
+                    ParamType = GetSelectedParamType(),
                     Freq = 0
                 };
-                if (!string.IsNullOrEmpty(newItem.ShortCut) || !string.IsNullOrEmpty(newItem.Name))
-                {
-                    App.Config.Settings.ShortCuts.Insert(0, newItem);
-                    App.Config.RefreshPinyinCache(newItem);   // 新增项同样补齐小写缓存，保证立刻可被新名称/新快捷键搜到
-                    App.Config.Save();
-                    RefreshGrid(TxtFilter.Text);
-                    SelectItemByReference(newItem);
-                    ConfirmDialogWindow.Confirm(this, AppStrings.AppName, AppStrings.AddedMessage,
-                        AppStrings.OkButton, string.Empty, focusSecondary: false);
-                }
+                App.Config.Settings.ShortCuts.Insert(0, newItem);
+                App.Config.RefreshPinyinCache(newItem);   // 新增项同样补齐小写缓存，保证立刻可被新名称/新快捷键搜到
+                App.Config.Save();
+                RefreshGrid(TxtFilter.Text);
+                SelectItemByReference(newItem);
+                ConfirmDialogWindow.Confirm(this, AppStrings.AppName, AppStrings.AddedMessage,
+                    AppStrings.OkButton, string.Empty, focusSecondary: false);
             }
         }
 
@@ -568,12 +655,33 @@ namespace ALTRun.Views
 
                 if (save)
                 {
-                    // 保存：把当前 3 个文本框内容写回挂起的新建项并持久化
-                    _pendingNewItem.ShortCut = EditShortCut.Text.Trim();
-                    _pendingNewItem.Name = EditName.Text.Trim();
-                    _pendingNewItem.CommandLine = EditCommandLine.Text.Trim();
-                    App.Config.RefreshPinyinCache(_pendingNewItem);
-                    App.Config.Save();
+                    string sc = EditShortCut.Text.Trim();
+                    string nm = EditName.Text.Trim();
+
+                    if (string.IsNullOrEmpty(sc) || string.IsNullOrEmpty(nm))
+                    {
+                        // 内容不完整（和"保存修改"同一套必填校验）：不落盘，
+                        // 直接把这条件占位项撤掉，等价于取消本次新建。
+                        var discarded = _pendingNewItem;
+                        _pendingNewItem = null;
+                        App.Config.Settings.ShortCuts.Remove(discarded);
+                        App.Config.Save();
+                        AppLog.Write("[ALTRun] 新建项内容不完整（快捷词/名称为空），已撤销");
+                    }
+                    else
+                    {
+                        // 保存：把当前 3 个文本框内容写回挂起的新建项并持久化
+                        _pendingNewItem.ShortCut = sc;
+                        _pendingNewItem.Name = nm;
+                        _pendingNewItem.CommandLine = EditCommandLine.Text.Trim();
+                        _pendingNewItem.ParamType = GetSelectedParamType();
+                        App.Config.RefreshPinyinCache(_pendingNewItem);
+                        App.Config.Save();
+
+                        // 已确认保存，挂起标记必须清掉：
+                        // 否则下面 RefreshGrid 触发的 ApplySelection(null) 会把它当成"被放弃的占位项"删掉。
+                        _pendingNewItem = null;
+                    }
                 }
                 else
                 {
@@ -590,9 +698,11 @@ namespace ALTRun.Views
                 Freq = 0
             };
 
+            // S4 占位项免落盘：占位条目只进内存，点"保存修改"确认后才落盘。
+            // 原实现一点新建就 Insert + Save 立刻写盘一条 new/新快捷方式/空命令行，
+            // 中途崩溃/断电会在配置里留下脏条目，且一次新建至少触发 2 次全量保存（写放大）。
             App.Config.Settings.ShortCuts.Insert(0, newItem);
             App.Config.RefreshPinyinCache(newItem);
-            App.Config.Save();
             RefreshGrid(TxtFilter.Text);
 
             SelectItemByReference(newItem, focusEditor: true);
@@ -625,21 +735,24 @@ namespace ALTRun.Views
 
         /// <summary>
         /// 管理中心删除条目：复用主界面同一套确认窗口（快捷词/名称/命令行 + 删除/取消），
-        /// 供顶部“删除选中”按钮与列表右键菜单共用。确认后按 Id 定位并移除原始配置项，
-        /// 刷新拼音缓存、持久化并重建列表。
+        /// 供顶部“删除选中”按钮与列表右键菜单共用。确认后走 ConfigManager.RemoveItem
+        /// （与主界面 DeleteShortcutItem 同一实现：按 Id 定位 → 引用回退 → 刷新缓存 → 保存）。
         /// </summary>
         private void ConfirmAndDeleteItem(ShortCutItem item)
         {
             if (item == null) return;
             if (!DeleteConfirmWindow.Confirm(item, this)) return;
 
-            var all = App.Config.Settings.ShortCuts;
-            var original = all.FirstOrDefault(x => x.Id == item.Id) ?? item;
-            all.Remove(original);
-            App.Config.RefreshPinyinCache();
-            App.Config.Save();
+            App.Config.RemoveItem(item);
 
-            // 删除后清空可能指向已删项的编辑框与选中态，再重建列表
+            // 删除后清空可能指向已删项的编辑框与选中态，再重建列表。
+            // _pendingNewItem 也必须一起清：它若还指向刚被删掉的对象，下次点“新建项”会把文本框内容
+            // 写回一个已不在配置里的对象（看起来像保存了，实际静默丢失）。
+            if (ReferenceEquals(item, _pendingNewItem))
+            {
+                _pendingNewItem = null;
+            }
+
             _selectedItem = null;
             RefreshGrid(TxtFilter.Text);
         }
@@ -842,16 +955,23 @@ namespace ALTRun.Views
                         App.Config.Save();
                         RefreshGrid(TxtFilter.Text);
 
-                        WpfMessageBox.Show(string.Format(AppStrings.ImportSuccessFormat, imported.Count), AppStrings.ImportTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+                        // 导入/导出提示统一走主题确认窗：同文件"保存修改"等提示已是 ConfirmDialog，
+                        // 混用系统 MessageBox 会让同一窗口出现两种弹窗视觉
+                        ConfirmDialogWindow.Confirm(this, AppStrings.ImportTitle,
+                            string.Format(AppStrings.ImportSuccessFormat, imported.Count),
+                            AppStrings.OkButton, string.Empty, focusSecondary: false);
                     }
                     else
                     {
-                        WpfMessageBox.Show(AppStrings.ImportEmpty, AppStrings.MsgBoxTitleHint, MessageBoxButton.OK, MessageBoxImage.Warning);
+                        ConfirmDialogWindow.Confirm(this, AppStrings.MsgBoxTitleHint, AppStrings.ImportEmpty,
+                            AppStrings.OkButton, string.Empty, focusSecondary: false);
                     }
                 }
                 catch (Exception ex)
                 {
-                    WpfMessageBox.Show(AppStrings.ImportFailPrefix + ex.Message, AppStrings.MsgBoxTitleError, MessageBoxButton.OK, MessageBoxImage.Error);
+                    ConfirmDialogWindow.Confirm(this, AppStrings.MsgBoxTitleError,
+                        AppStrings.ImportFailPrefix + ex.Message,
+                        AppStrings.OkButton, string.Empty, focusSecondary: false);
                 }
             }
         }
@@ -870,11 +990,15 @@ namespace ALTRun.Views
                 try
                 {
                     App.Config.ExportToLegacyFile(dialog.FileName);
-                    WpfMessageBox.Show(string.Format(AppStrings.ExportSuccessFormat, dialog.FileName), AppStrings.ExportTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+                    ConfirmDialogWindow.Confirm(this, AppStrings.ExportTitle,
+                        string.Format(AppStrings.ExportSuccessFormat, dialog.FileName),
+                        AppStrings.OkButton, string.Empty, focusSecondary: false);
                 }
                 catch (Exception ex)
                 {
-                    WpfMessageBox.Show(AppStrings.ExportFailPrefix + ex.Message, AppStrings.MsgBoxTitleError, MessageBoxButton.OK, MessageBoxImage.Error);
+                    ConfirmDialogWindow.Confirm(this, AppStrings.MsgBoxTitleError,
+                        AppStrings.ExportFailPrefix + ex.Message,
+                        AppStrings.OkButton, string.Empty, focusSecondary: false);
                 }
             }
         }
@@ -935,8 +1059,76 @@ namespace ALTRun.Views
             }
         }
 
+        /// <summary>
+        /// 关闭前收尾：把"点新建项"可能留下的占位条目处理掉。
+        /// 原来的实现是一点"新建项"就 Insert + Save 一条 new / 新快捷方式 / 空命令行，
+        /// 而 _pendingNewItem 只有在"再点一次新建项"时才可能被询问保存。
+        /// 于是"点新建项 → 什么都不填 → Esc 关闭"会在配置里永久留下一条脏条目，
+        /// 主界面候选项里也能搜到它。这里在关闭时统一收口：
+        /// ・仍是占位值（或缺少快捷词/名称，本来就不该落盘）→ 直接从配置移除并保存；
+        /// ・用户已填内容但没点"保存修改" → 先把编辑框内容写回并静默保存，避免输入白丢。
+        /// </summary>
+        private void ResolvePendingNewItem()
+        {
+            var pending = _pendingNewItem;
+            _pendingNewItem = null;
+            if (pending == null) return;
+
+            var all = App.Config.Settings.ShortCuts;
+            if (!all.Any(x => ReferenceEquals(x, pending)))
+            {
+                // 已被删除或在其他路径清理过，无需处理
+                return;
+            }
+
+            // 正在编辑该占位项：把编辑框里的最新内容写回（保持与"保存修改"一致的行为）
+            if (ReferenceEquals(_selectedItem, pending))
+            {
+                pending.ShortCut = EditShortCut.Text.Trim();
+                pending.Name = EditName.Text.Trim();
+                pending.CommandLine = EditCommandLine.Text.Trim();
+                pending.ParamType = GetSelectedParamType();
+            }
+
+            bool hasRequired = !string.IsNullOrWhiteSpace(pending.ShortCut) &&
+                               !string.IsNullOrWhiteSpace(pending.Name);
+
+            if (!hasRequired || IsUntouchedPlaceholder(pending))
+            {
+                all.Remove(pending);
+                App.Config.RefreshPinyinCache();
+                App.Config.Save();
+                AppLog.Write($"[ALTRun] 关闭管理中心：清理未保存的新建占位项 ShortCut={pending.ShortCut} Name={pending.Name}");
+                return;
+            }
+
+            // 有实际内容但用户没点“保存修改”：静默保存，避免"填了却没生效"
+            App.Config.RefreshPinyinCache(pending);
+            App.Config.Save();
+            AppLog.Write($"[ALTRun] 关闭管理中心：自动保存未确认的新建项 ShortCut={pending.ShortCut}");
+        }
+
+        /// <summary>是否仍是"新建项"的原始占位值（用户一个字都没填）。</summary>
+        private static bool IsUntouchedPlaceholder(ShortCutItem item)
+        {
+            return string.Equals((item.ShortCut ?? "").Trim(), "new", StringComparison.OrdinalIgnoreCase)
+                && string.Equals((item.Name ?? "").Trim(), AppStrings.NewShortCutName, StringComparison.Ordinal)
+                && string.IsNullOrWhiteSpace(item.CommandLine);
+        }
+
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            ResolvePendingNewItem();
+            base.OnClosing(e);
+        }
+
         protected override void OnClosed(EventArgs e)
         {
+            // 窗口已关闭，防抖计时器再跑一次只会白白拖着一个不可见的窗口引用
+            _filterDebounceTimer.Stop();
+
+            AppLog.WriteDebug($"[ManageSel] Closed Hash={GetHashCode()} " +
+                         $"存活ManageWindow数={System.Windows.Application.Current.Windows.OfType<ManageWindow>().Count()}");
             base.OnClosed(e);
         }
     }

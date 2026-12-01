@@ -218,12 +218,22 @@ namespace ALTRun.Services
             res["TableSelectText"] = new SolidColorBrush(theme.TextColor);
             res["TableSelectSubText"] = new SolidColorBrush(theme.AccentHoverColor);
 
-            // 扫描窗口表格：表头、隔行、悬停、选中均由卡片底色派生，保持同色系但深浅不同。
+            // 表格派生色（行底色、隔行、悬停、选中、表头）统一从卡片底色派生，保持同色系但深浅不同。
             // 表头最深、悬停次之，避免暗/浅主题下出现纯黑块。
             res["HeaderBg"] = new SolidColorBrush(Shade(theme.CardBgColor, -0.12));
             res["RowAltBg"] = new SolidColorBrush(Shade(theme.CardBgColor, -0.03));
             res["RowHoverBg"] = new SolidColorBrush(Shade(theme.CardBgColor, -0.06));
-            res["RowSelectedBg"] = new SolidColorBrush(Shade(theme.CardBgColor, -0.14));
+
+            // 以下派生键此前由 ManageWindow / ScanAppsWindow 各自的私有覆盖层设置，
+            // 导致主题热切换（ApplyThemeToAll 只走本函数）后这些键残留旧主题。
+            // 现全部收进统一入口，任何窗口切换主题都会同步刷新。
+            res["RowBg"] = new SolidColorBrush(theme.CardBgColor);
+            res["RowSelectedBg"] = new SolidColorBrush(theme.HighlightBgColor);
+            res["BadgeBg"] = new SolidColorBrush(theme.BadgeBgColor);
+            // 网格线按明暗取反：深色底用白色低透明度、浅色底用黑色低透明度
+            res["GridLine"] = theme.IsDark
+                ? new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF))
+                : new SolidColorBrush(Color.FromArgb(0x18, 0x00, 0x00, 0x00));
         }
 
         /// <summary>

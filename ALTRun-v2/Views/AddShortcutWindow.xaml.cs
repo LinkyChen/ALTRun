@@ -90,8 +90,9 @@ namespace ALTRun.Views
 
             if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(command))
             {
-                MessageBox.Show(this, AppStrings.SendToBlankLine, AppStrings.MsgBoxTitleHint,
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                // 与管理中心同一套主题提示窗（原来这里是系统 MessageBox，深色主题下白底弹窗突兀）
+                ConfirmDialogWindow.Confirm(this, AppStrings.MsgBoxTitleHint, AppStrings.SendToBlankLine,
+                    AppStrings.OkButton, string.Empty, focusSecondary: false);
                 return;
             }
 
@@ -102,10 +103,11 @@ namespace ALTRun.Views
                 (command.Contains("%p", StringComparison.OrdinalIgnoreCase) ||
                  command.Contains("%c", StringComparison.OrdinalIgnoreCase)))
             {
-                var answer = MessageBox.Show(this, AppStrings.ParamTypeMismatch,
-                    AppStrings.MsgBoxTitleHint, MessageBoxButton.YesNo,
-                    MessageBoxImage.Question, MessageBoxResult.Yes);
-                if (answer == MessageBoxResult.Yes)
+                // 左"是"默认聚焦（对齐系统 MessageBox 的默认 Yes）：回车即返回改参数类型
+                bool backToEdit = ConfirmDialogWindow.Confirm(this, AppStrings.MsgBoxTitleHint,
+                    AppStrings.ParamTypeMismatch, AppStrings.YesButton, AppStrings.NoButton,
+                    focusSecondary: false);
+                if (backToEdit)
                 {
                     RbNoEncoding.IsChecked = true;
                     RbNoEncoding.Focus();

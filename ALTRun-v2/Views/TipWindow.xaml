@@ -12,68 +12,8 @@
         Background="{DynamicResource CardBgBrush}"
         Foreground="{DynamicResource TextBrush}">
     <Window.Resources>
-        <!-- 提示窗按钮样式：跟随主题强调色，避免深色主题下出现系统默认灰底按钮 -->
-        <Style x:Key="TipButton" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Padding" Value="0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="BtnBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="6"
-                                SnapsToDevicePixels="True">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.88"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.72"/>
-                            </Trigger>
-                            <Trigger Property="IsFocused" Value="True">
-                                <Setter TargetName="BtnBorder" Property="BorderBrush" Value="{DynamicResource AccentTextBrush}"/>
-                                <Setter TargetName="BtnBorder" Property="BorderThickness" Value="2"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <!-- 次要按钮：描边风格，视觉上让“删除”成为首选操作 -->
-        <Style x:Key="TipButtonSecondary" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Padding" Value="0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="BtnBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                SnapsToDevicePixels="True">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.88"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.72"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <!-- TipButton / TipButtonSecondary 按钮样式已收编到 Themes/Controls.xaml（全局唯一定义），
+             此处按原键名解析到 App 级资源；按钮规格与其它对话框统一为 104×38。 -->
     </Window.Resources>
     <StackPanel Margin="16">
         <TextBlock x:Name="MessageText"
@@ -81,19 +21,22 @@
                    TextWrapping="Wrap"
                    VerticalAlignment="Top"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <!-- 删除是破坏性操作：不带 IsDefault，也不抢焦点（见 TipWindow.xaml.cs）。
+                 只允许鼠标点击，按住了回车的重复消息不会落到这里。 -->
             <Button x:Name="DeleteButton"
                     Content="{x:Static svc:AppStrings.DeleteItemButton}"
-                    Style="{StaticResource TipButton}"
-                    Width="86"
-                    Height="30"
-                    IsDefault="true"
+                    Style="{StaticResource TipButtonSecondary}"
+                    Width="104"
+                    Height="38"
                     Margin="0,0,10,0"
                     Click="DeleteButton_Click"/>
+            <!-- 安全动作（检查/知道了）：默认按钮 + 默认焦点，回车/空格走这里 -->
             <Button x:Name="CheckButton"
                     Content="{x:Static svc:AppStrings.CheckItemButton}"
-                    Style="{StaticResource TipButtonSecondary}"
-                    Width="86"
-                    Height="30"
+                    Style="{StaticResource TipButton}"
+                    Width="104"
+                    Height="38"
+                    IsDefault="true"
                     Click="CheckButton_Click"/>
         </StackPanel>
     </StackPanel>

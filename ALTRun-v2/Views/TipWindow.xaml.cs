@@ -6,9 +6,11 @@ using ALTRun.Services;
 namespace ALTRun.Views
 {
     /// <summary>
-    /// “未找到该条目”提示窗：非模态、置顶于主界面上层，在屏幕工作区内上下左右居中；
-    /// 提供“删除 / 检查”两个按钮，删除按钮默认聚焦，空格 / 回车 / 鼠标点击均可触发；
-    /// Esc 视为“检查”，直接关闭返回主界面。
+    /// “未找到该条目”提示窗：非模态、置顶于主界面上层，在屏幕工作区内上下左右居中。
+    /// canDelete=true 时提供“删除 / 检查”：默认聚焦且 IsDefault 的是“检查”（安全动作），
+    /// 回车 / 空格只会走“检查”，鼠标点击才能触发“删除”，从而打断“按住回车 → 一路删掉条目”的链路。
+    /// canDelete=false 时（没权限 / 启动失败）只显示“知道了”。
+    /// Esc 一律视为“检查”，直接关闭返回主界面。
     /// </summary>
     public partial class TipWindow : Window
     {
@@ -17,19 +19,29 @@ namespace ALTRun.Views
 
         private bool _closeByCheck;
 
-        public TipWindow(string message, Window owner)
+        public TipWindow(string message, Window owner, bool canDelete = true)
         {
             InitializeComponent();
 
             MessageText.Text = message;
             Owner = owner;
 
-            // 跟随宿主窗口所在显示器，避免副屏呼出时提示窗跑回主屏
-            Rect area = WindowHelper.GetWorkArea(owner);
-            MaxHeight = Math.Max(160, area.Height - 40);
+            if (!canDelete)
+            {
+                // 没有删除语义（如“没有权限”）：隐藏删除按钮，把“检查”降级为“知道了”
+                DeleteButton.Visibility = Visibility.Collapsed;
+                CheckButton.Content = AppStrings.BtnGotIt;
+            }
+
+            // 跟随宿主显示器居中（收编到 WindowHelper.CenterInWorkArea，三个对话框共用）
+            WindowHelper.CenterInWorkArea(this, owner, minMaxHeight: 160);
+
+            // 打开瞬间的键盘抑制（收编到 WindowHelper.SuppressInitialKeys，与 DeleteConfirmWindow 共用）：
+            // 用户按住回车执行条目时，系统会持续投递重复 KeyDown，落在提示窗上会把按钮按掉
+            WindowHelper.SuppressInitialKeys(this);
 
             // 键盘语义：
-            // - 空格 / 回车：交给聚焦的“删除”按钮（IsDefault），空格由 WPF 按钮原生处理，无需拦截；
+            // - 空格 / 回车：交给聚焦的“检查”按钮（CheckButton 为 IsDefault），即安全动作；
             // - Esc：视为“检查”，标记后关闭返回主界面。
             PreviewKeyDown += (_, e) =>
             {
@@ -40,18 +52,12 @@ namespace ALTRun.Views
                     e.Handled = true;
                 }
                 // 注意：不再对 Enter / Space 直接 Close()。
-                // Enter 由 IsDefault 的 DeleteButton 触发 Click；Space 由聚焦按钮原生触发 Click。
+                // Enter 由 IsDefault 的 CheckButton 触发 Click；Space 由聚焦按钮原生触发 Click。
             };
 
-            // SizeToContent 下需在 Loaded 后拿到实际尺寸再定位，同时把焦点交给“删除”按钮
-            Loaded += (_, _) =>
-            {
-                double left = area.Left + (area.Width - ActualWidth) / 2;
-                double top = area.Top + (area.Height - ActualHeight) / 2;
-                Left = Math.Max(area.Left, left);
-                Top = Math.Max(area.Top, top);
-                DeleteButton.Focus();
-            };
+            // SizeToContent 下需在 Loaded 后拿到实际尺寸再定位（CenterInWorkArea 已处理），
+            // 这里只负责把焦点交给“检查”按钮
+            Loaded += (_, _) => CheckButton.Focus();
         }
 
         /// <summary>宿主读取：本次是否通过“检查/Esc”关闭（用于区分是否需要清理条目）。</summary>
@@ -59,7 +65,15 @@ namespace ALTRun.Views
 
         private void DeleteButton_Click(object sender, RoutedEventArgs e)
         {
-            OnDeleteRequested?.Invoke();
+            // 宿主没挂回调时不能静默无响应，按“检查”处理并关闭
+            if (OnDeleteRequested == null)
+            {
+                _closeByCheck = true;
+                Close();
+                return;
+            }
+
+            OnDeleteRequested.Invoke();
         }
 
         private void CheckButton_Click(object sender, RoutedEventArgs e)

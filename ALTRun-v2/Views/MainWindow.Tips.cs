@@ -20,12 +20,12 @@ namespace ALTRun.Views
     public partial class MainWindow : Window
     {
         /// <summary>
-        /// 显示“未找到该条目”提示：非模态、置顶于主界面上层，在屏幕工作区内上下左右居中；
-        /// 提供“删除 / 检查”两个按钮。删除按钮聚焦，空格/回车/鼠标点击均可触发；
-        /// “检查”或 Esc 直接关闭返回主界面；“删除”弹出二次确认窗口后决定是否删除条目。
+        /// 显示提示窗：非模态、置顶于主界面上层，在屏幕工作区内上下左右居中。
+        /// canDelete=true：目标确实不存在，提供“删除 / 检查”，默认聚焦“检查”（安全动作）；
+        /// canDelete=false：只是没权限/启动失败，只提供“知道了”，避免把有效条目误删。
         /// 打开期间抑制主界面的失焦自动隐藏。
         /// </summary>
-        private void ShowMissingFileTip(string message, ShortCutItem item)
+        private void ShowMissingFileTip(string message, ShortCutItem item, bool canDelete = true)
         {
             // 已经有一个提示窗时只把它激活，不重复弹出
             if (_missingFileTip != null && _missingFileTip.IsLoaded)
@@ -34,14 +34,17 @@ namespace ALTRun.Views
                 return;
             }
 
-            var tip = new TipWindow(message, this);
-            tip.OnDeleteRequested = () =>
+            var tip = new TipWindow(message, this, canDelete);
+            if (canDelete)
             {
-                // 先关掉提示窗（其 Closed 事件会复位状态并把焦点交回主界面），
-                // 再进入删除确认流程；item 用闭包捕获，与提示窗生命周期无关。
-                tip.Close();
-                ConfirmAndDeleteItem(item);
-            };
+                tip.OnDeleteRequested = () =>
+                {
+                    // 先关掉提示窗（其 Closed 事件会复位状态并把焦点交回主界面），
+                    // 再进入删除确认流程；item 用闭包捕获，与提示窗生命周期无关。
+                    tip.Close();
+                    ConfirmAndDeleteItem(item);
+                };
+            }
 
             _missingFileTip = tip;
             _suppressHideOnDeactivate = true;
@@ -90,19 +93,13 @@ namespace ALTRun.Views
         }
 
         /// <summary>
-        /// 从配置中删除指定条目并持久化。搜索结果是 Clone 副本，需按 Id 定位原始配置项。
-        /// 删除后刷新拼音缓存与当前搜索列表，让候选项立即消失。
+        /// 从配置中删除指定条目并持久化。删除逻辑下沉到 ConfigManager.RemoveItem
+        /// （与管理中心同一实现：按 Id 定位 → 引用回退 → 刷新缓存 → 保存）。
+        /// 删除后刷新当前搜索列表，让候选项立即消失。
         /// </summary>
         private void DeleteShortcutItem(ShortCutItem item)
         {
-            var all = App.Config.Settings.ShortCuts;
-            var original = all.FirstOrDefault(x => x.Id == item.Id);
-            if (original != null)
-            {
-                all.Remove(original);
-                App.Config.RefreshPinyinCache();
-                App.Config.Save();
-            }
+            App.Config.RemoveItem(item);
 
             // 同步刷新当前候选列表，保证被删条目不再出现在主界面
             PerformSearch();
