@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -107,7 +107,7 @@ namespace ALTRun
                     }
                     catch (Exception ex)
                     {
-                        AppLog.Write($"[ALTRun] App.xaml.cs:75 静默异常: {ex.Message}");
+                        AppLog.Warn($"[ALTRun] 重复运行唤醒处理失败，本次唤醒被忽略: {ex.Message}");
                     }
                 }
 
@@ -154,7 +154,7 @@ namespace ALTRun
             }
             catch (Exception ex)
             {
-                AppLog.Write($"[ALTRun] App.xaml.cs:105 静默异常: {ex.Message}");
+                AppLog.Write($"[ALTRun] 唤醒事件注册失败（多次启动互相唤醒将不可用）: {ex.Message}");
             }
 
             // 加载配置
@@ -257,7 +257,7 @@ namespace ALTRun
                 }
                 catch (Exception ex)
                 {
-                    AppLog.Write($"[ALTRun] App.xaml.cs:159 静默异常: {ex.Message}");
+                    AppLog.Warn($"[ALTRun] 更新提示弹窗构建失败，已跳过本次提示: {ex.Message}");
                 }
                 finally
                 {

@@ -190,9 +190,10 @@ namespace ALTRun.Services
                         File.Delete(file);
                         Debug.WriteLine($"[ALTRun] 已清理过期日志: {name}");
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        // 单个文件被占用等：跳过即可，下次启动再清
+                        // 这里是日志系统自己的清理，绝不能回头调 AppLog（会递归），只在 Debug 输出
+                        Debug.WriteLine($"[ALTRun] 清理过期日志失败 {name}: {ex.Message}");
                     }
                 }
             }

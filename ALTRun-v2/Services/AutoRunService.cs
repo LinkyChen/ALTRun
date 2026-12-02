@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using Microsoft.Win32;
 
@@ -67,7 +67,7 @@ namespace ALTRun.Services
             }
             catch (Exception ex)
             {
-                AppLog.Write($"[ALTRun] AutoRunService 删除旧开机快捷方式失败 ({lnkPath}): {ex.Message}");
+                AppLog.Warn($"[ALTRun] AutoRunService 删除旧开机快捷方式失败 ({lnkPath}): {ex.Message}");
             }
         }
 
@@ -91,7 +91,7 @@ namespace ALTRun.Services
             }
             catch (Exception ex)
             {
-                AppLog.Write($"[ALTRun] AutoRunService 停用旧开机快捷方式失败 ({lnkPath}): {ex.Message}");
+                AppLog.Warn($"[ALTRun] AutoRunService 停用旧开机快捷方式失败 ({lnkPath}): {ex.Message}");
             }
         }
 

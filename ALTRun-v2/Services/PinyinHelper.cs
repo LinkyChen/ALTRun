@@ -156,9 +156,10 @@ namespace ALTRun.Services
                 }
                 FlushChineseRun();
             }
-            catch
+            catch (Exception ex)
             {
-                // 异常保底：已拼出的首字母仍可用
+                // 异常保底：已拼出的首字母仍可用，但要留痕（拼音表损坏是"搜索莫名变差"的常见原因）
+                AppLog.WriteDebug($"[ALTRun] 拼音首字母转换中断，沿用已生成结果: {ex.Message}");
             }
             finally
             {

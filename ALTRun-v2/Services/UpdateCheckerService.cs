@@ -133,9 +133,11 @@ namespace ALTRun.Services
                         return;
                     }
                 }
-                catch
+                catch (Exception fallbackEx)
                 {
-                    // 取不到宿主窗口时退回系统 MessageBox 兜底
+                    // 取不到宿主窗口时退回系统 MessageBox 兜底——用户已经点了"打开链接失败"，
+                    // 这是可感知的降级，按 Warn 记录，方便判断自绘弹窗体系哪里没拿到 Owner
+                    AppLog.Warn($"[ALTRun] 取不到宿主窗口，退回系统 MessageBox 提示打开链接失败: {fallbackEx.Message}");
                 }
 
                 WpfMessageBox.Show(string.Format(AppStrings.OpenLinkFailedFormat, ex.Message, url), AppStrings.AppName, MessageBoxButton.OK, MessageBoxImage.Warning);

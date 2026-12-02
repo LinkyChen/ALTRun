@@ -77,9 +77,10 @@ namespace ALTRun.Services
                         return dir;
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // 无权限访问的路径直接跳过
+                    // 无权限访问的候选路径直接跳过（安装目录探测是"试错"语义，属正常分支）
+                    AppLog.WriteDebug($"[ALTRun] 探测 Everything 安装目录失败 {dir}: {ex.Message}");
                 }
             }
 
@@ -143,13 +144,14 @@ namespace ALTRun.Services
             }
             catch (Exception ex)
             {
-                AppLog.Write($"[ALTRun] Everything IPC 查询失败: {ex.Message}");
+                AppLog.Warn($"[ALTRun] Everything IPC 查询失败，本次降级目录枚举: {ex.Message}");
             }
             finally
             {
                 if (hwnd != IntPtr.Zero)
                 {
-                    try { DestroyWindow(hwnd); } catch { }
+                    try { DestroyWindow(hwnd); }
+                    catch (Exception ex) { AppLog.WriteDebug($"[ALTRun] 销毁 IPC 查询窗口失败: {ex.Message}"); }
                 }
 
                 if (sessionHandle.IsAllocated) sessionHandle.Free();
@@ -207,13 +209,21 @@ namespace ALTRun.Services
             // ② 运行中进程的 exe 所在目录（绿色版、便携版往往没有卸载信息）
             Process[] processes;
             try { processes = Process.GetProcessesByName("Everything"); }
-            catch { processes = Array.Empty<Process>(); }
+            catch (Exception ex)
+            {
+                AppLog.WriteDebug($"[ALTRun] 枚举 Everything 进程失败: {ex.Message}");
+                processes = Array.Empty<Process>();
+            }
 
             foreach (Process proc in processes)
             {
                 string? dir = null;
                 try { dir = Path.GetDirectoryName(proc.MainModule?.FileName); }
-                catch { }
+                catch (Exception ex)
+                {
+                    // 32/64 位或权限差异会读不到 MainModule，属预期情况，换下一条候选
+                    AppLog.WriteDebug($"[ALTRun] 读取 Everything 进程路径失败（pid {proc.Id}）: {ex.Message}");
+                }
                 finally { proc.Dispose(); }
 
                 if (!string.IsNullOrWhiteSpace(dir)) yield return dir!;
@@ -274,7 +284,10 @@ namespace ALTRun.Services
         {
             string[]? names = null;
             try { names = root.OpenSubKey(path)?.GetSubKeyNames(); }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLog.WriteDebug($"[ALTRun] 枚举注册表子项失败 {path}: {ex.Message}");
+            }
 
             if (names == null) yield break;
             foreach (string name in names) yield return name;
@@ -436,7 +449,8 @@ namespace ALTRun.Services
 
             if (msg == WM_NCDESTROY)
             {
-                try { SetWindowLongPtrSafe(hwnd, GWLP_USERDATA, IntPtr.Zero); } catch { }
+                try { SetWindowLongPtrSafe(hwnd, GWLP_USERDATA, IntPtr.Zero); }
+                catch (Exception ex) { AppLog.WriteDebug($"[ALTRun] 清理窗口 USERDATA 失败: {ex.Message}"); }
             }
 
             return DefWindowProc(hwnd, msg, wParam, lParam);

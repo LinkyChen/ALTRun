@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -204,7 +204,7 @@ namespace ALTRun.Services
                 }
                 catch (Exception ex)
                 {
-                    AppLog.Write($"[ALTRun] ConfigManager 配置读取失败: {ex.Message}");
+                    AppLog.Warn($"[ALTRun] 配置读取失败，本次按默认配置运行: {ex.Message}");
                     return ConfigLoadResult.Broken;
                 }
 
@@ -222,7 +222,7 @@ namespace ALTRun.Services
                 }
                 catch (Exception ex)
                 {
-                    AppLog.Write($"[ALTRun] ConfigManager 配置解析失败: {ex.Message}");
+                    AppLog.Error($"[ALTRun] 配置解析失败（文件可能已损坏），已改用默认配置: {ex.Message}");
                     return ConfigLoadResult.Broken;
                 }
 
@@ -294,7 +294,7 @@ namespace ALTRun.Services
             }
             catch (Exception ex)
             {
-                AppLog.Write($"[ALTRun] ConfigManager 备份损坏配置失败: {ex.Message}");
+                AppLog.Warn($"[ALTRun] 备份损坏配置失败，原文件保持不动: {ex.Message}");
             }
         }
 
@@ -344,7 +344,7 @@ namespace ALTRun.Services
             }
             catch (Exception ex)
             {
-                AppLog.Write($"[ALTRun] ConfigManager.cs:164 静默异常: {ex.Message}");
+                AppLog.Error($"[ALTRun] 配置写盘失败（本次改动仍保留在内存，稍后重试）: {ex.Message}");
             }
             finally
             {

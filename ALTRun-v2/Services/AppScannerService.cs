@@ -278,15 +278,16 @@ namespace ALTRun.Services
                                 IsSelected = !alreadyExists // 已存在的默认不勾选，新发现的默认勾选
                             });
                         }
-                        catch
+                        catch (Exception ex)
                         {
-                            // 忽略单个损坏快捷方式
+                            // 单个快捷方式损坏不该影响整批扫描，但要知道坏的是哪一个
+                            AppLog.WriteDebug($"[ALTRun] 跳过无法解析的快捷方式 {lnk}: {ex.Message}");
                         }
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // 忽略无权限目录
+                    AppLog.WriteDebug($"[ALTRun] 跳过无权限目录 {dir}: {ex.Message}");
                 }
             }
 
