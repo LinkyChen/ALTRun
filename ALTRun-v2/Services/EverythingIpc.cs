@@ -377,6 +377,34 @@ namespace ALTRun.Services
             return nullAt >= 0 ? raw.Substring(0, nullAt) : raw;
         }
 
+        /// <summary>
+        /// 按协议解析一段列表数据（<see cref="ParseList"/> 的可测外壳）。
+        /// 单独暴露出来是因为"畸形报文"这条路径没法用真的 Everything 复现——
+        /// 它只在对方版本不匹配或数据被截断时才出现，必须能拿人造字节直接压测。
+        /// </summary>
+        internal static List<string> ParseListBytes(byte[]? payload)
+        {
+            var sink = new List<string>();
+            if (payload == null || payload.Length == 0) return sink;
+
+            GCHandle pinned = GCHandle.Alloc(payload, GCHandleType.Pinned);
+            try
+            {
+                ParseList(pinned.AddrOfPinnedObject(), payload.Length, sink);
+            }
+            catch (Exception ex)
+            {
+                // 解析异常一律当作"这条报文不可用"，绝不能让它冒到搜索链路上
+                AppLog.Warn($"[ALTRun] 解析 Everything 回包失败（已丢弃本次结果）: {ex.Message}");
+            }
+            finally
+            {
+                pinned.Free();
+            }
+
+            return sink;
+        }
+
         // ──────────────────────────────────────────────────────────
         //  Win32 窗口与消息
         // ──────────────────────────────────────────────────────────
