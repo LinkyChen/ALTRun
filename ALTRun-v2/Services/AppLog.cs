@@ -36,6 +36,17 @@ namespace ALTRun.Services
         public static void Write(string message) => Write(message, null);
 
         /// <summary>
+        /// 警告：功能降级但整体仍可用。典型场景——外部工具不可用、某条数据损坏被跳过、
+        /// 某次写盘失败但有后端补偿。这类事件必须留痕，否则用户只会看到"搜不到 / 丢了一条"。
+        /// </summary>
+        public static void Warn(string message, Exception? ex = null) => Write("WARN   " + message, ex);
+
+        /// <summary>
+        /// 错误：功能已经受影响，需要用户动作或开发者介入（配置损坏、启动失败、关键依赖缺失）。
+        /// </summary>
+        public static void Error(string message, Exception? ex = null) => Write("ERROR  " + message, ex);
+
+        /// <summary>
         /// 调试诊断日志：仅 Debug 构建落盘，发布版默认关闭。
         /// 高频选中/点击诊断（如 [ManageSel]）原先每次行点击都同步写盘，日志量可观。
         /// </summary>
