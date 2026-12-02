@@ -53,6 +53,22 @@ Everything 原生 IPC：窗口探测、安装目录识别（含 `D:\Everything` 
 
 阈值都留了 3~5 倍余量，只拦"数量级退步"，机器忙的时候不会误报。
 
+## 定位「哪一步开始编不过」：git bisect
+
+`bisect-build.sh` 是给 `git bisect run` 用的构建探针：能编译返回 0，编不过返回 1，
+环境缺失（没装 SDK / 找不到工程 / 还原失败）返回 **125 跳过**——不把环境噪声判成 bad，
+否则 bisect 会指着一个无辜的提交说"就是它"。
+
+```bash
+git bisect start
+git bisect bad  <怀疑是坏的提交>
+git bisect good <确认是好的提交>
+git bisect run tests/bisect-build.sh
+```
+
+要定位的是"行为变了"而不是"编不过"时，把最后一行换成 `tests/Verify` 或 `tests/Ipc` 的可执行文件，
+两者同样以退出码表示结果。
+
 ## 注意
 
 - `Verify` 的配置用例会临时改写 `bin\Release\net8.0-windows\ALTRun_Config.json`，**测完自动还原**。
