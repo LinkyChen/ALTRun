@@ -30,6 +30,23 @@ namespace ALTRun.Views
         // 再次点“新建项”时据此弹“是否保存新建项”提示；点保存修改或删除后清空。
         private ShortCutItem? _pendingNewItem;
 
+        // 候选项右键菜单的图标规格：20×20 圆角徽标 + 12×12 自适应缩放的矢量字形。
+        // 尺寸收在一处，删除/置顶/取消置顶不再各写一套数字。
+        private const double ContextIconBadgeSize = 20d;
+        private const double ContextIconGlyphSize = 12d;
+        private const double ContextIconRadius = 4d;
+
+        // 24×24 视图坐标下的字形路径。Stretch=Uniform 会把各自的外接框归一化到 12×12，
+        // 所以这里只关心形状比例，不需要把坐标缩放到 0..12。
+        private const string PinGlyph = "M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z";
+        private const string DeleteGlyph = "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M9,11V17H11V11H9M13,11V17H15V11H13Z";
+
+        // 取消置顶的 × 拆成两条独立的臂（各自为一个旋转 45° 的矩形）。
+        // 必须分别声明再 Union 合并，不能拼成同一个 Data 的两个子路径：
+        // Path 默认 FillRule 是 EvenOdd，两条臂的交叉区会被数两次而挖成空洞。
+        private const string CrossArmDown = "M6.41,8.53L15.47,17.59L17.59,15.47L8.53,6.41Z";
+        private const string CrossArmUp = "M6.41,15.47L8.53,17.59L17.59,8.53L15.47,6.41Z";
+
         public ManageWindow(ShortCutItem? itemToEdit = null, bool addNew = false)
         {
             InitializeComponent();
@@ -764,29 +781,70 @@ namespace ALTRun.Views
         }
 
         /// <summary>
-        /// 构建与主界面候选项右键菜单第 3 项“删除本条目”完全一致的矢量图标：
-        /// 20×20 圆角 BadgeBgBrush 底 + AccentBrush 填充的垃圾桶 Path。
+        /// 右键菜单图标的统一构建：20×20 圆角 BadgeBgBrush 底 + 12×12 AccentBrush 字形。
+        /// 画刷一律走 FindResource 取主题资源，且菜单每次右键都重建，因此切换主题后
+        /// 下次弹出即是新配色，不需要额外监听主题变更事件。
+        /// </summary>
+        /// <param name="glyph">24×24 视图坐标下的字形几何。</param>
+        /// <param name="glyphTransform">可选的几何变换（如倾斜），会在 Stretch 归一化之前应用。</param>
+        private UIElement CreateContextIcon(Geometry glyph, Transform? glyphTransform = null)
+        {
+            if (glyphTransform != null)
+            {
+                // Geometry.Parse 返回的是已冻结实例，直接赋 Transform 会抛
+                // InvalidOperationException（"因为它处于只读状态"），必须先 Clone 出可写副本。
+                if (glyph.IsFrozen) glyph = glyph.Clone();
+
+                // 变换烘进几何而非挂 RenderTransform：Stretch 依据的是 Data 的外接框，
+                // 用 RenderTransform 会先按未倾斜的框缩放到 12×12 再在框外旋转，边缘被裁掉。
+                glyph.Transform = glyphTransform;
+            }
+
+            return new Border
+            {
+                Width = ContextIconBadgeSize,
+                Height = ContextIconBadgeSize,
+                CornerRadius = new CornerRadius(ContextIconRadius),
+                Background = (Brush)FindResource("BadgeBgBrush"),
+                Child = new System.Windows.Shapes.Path
+                {
+                    Data = glyph,
+                    Fill = (Brush)FindResource("AccentBrush"),
+                    Width = ContextIconGlyphSize,
+                    Height = ContextIconGlyphSize,
+                    Stretch = Stretch.Uniform,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+                }
+            };
+        }
+
+        /// <summary>
+        /// 构建“置顶 / 取消置顶”两态图标。
+        /// 置顶态为倾斜 45° 的图钉（帽朝右上、针尖朝左下）；取消态为同视觉重量的粗体 ×，
+        /// 两者共用同一套徽标规格，在菜单里并列时不会一大一小。
+        /// </summary>
+        private UIElement CreatePinIcon(bool pinned)
+        {
+            if (pinned)
+            {
+                return CreateContextIcon(Geometry.Parse(PinGlyph), new RotateTransform(45, 12, 12));
+            }
+
+            // 两条臂做 Union 合成单一轮廓，消除 EvenOdd 交叉挖空（见 CrossArmDown 注释）
+            var cross = new CombinedGeometry(
+                GeometryCombineMode.Union,
+                Geometry.Parse(CrossArmDown),
+                Geometry.Parse(CrossArmUp));
+            return CreateContextIcon(cross);
+        }
+
+        /// <summary>
+        /// 构建与主界面候选项右键菜单第 3 项“删除本条目”完全一致的矢量图标。
         /// </summary>
         private UIElement CreateDeleteIcon()
         {
-            var path = new System.Windows.Shapes.Path
-            {
-                Data = Geometry.Parse("M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M9,11V17H11V11H9M13,11V17H15V11H13Z"),
-                Fill = (System.Windows.Media.Brush)FindResource("AccentBrush"),
-                Width = 12,
-                Height = 12,
-                Stretch = Stretch.Uniform,
-                VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Center
-            };
-            return new Border
-            {
-                Width = 20,
-                Height = 20,
-                CornerRadius = new CornerRadius(4),
-                Background = (System.Windows.Media.Brush)FindResource("BadgeBgBrush"),
-                Child = path
-            };
+            return CreateContextIcon(Geometry.Parse(DeleteGlyph));
         }
 
         /// <summary>
@@ -826,7 +884,8 @@ namespace ALTRun.Views
                 var menu = new ContextMenu();
                 var miPin = new MenuItem
                 {
-                    Header = item.Pinned ? AppStrings.ContextUnpin : AppStrings.ContextPin
+                    Header = item.Pinned ? AppStrings.ContextUnpin : AppStrings.ContextPin,
+                    Icon = CreatePinIcon(item.Pinned)
                 };
                 miPin.Click += (_, _) => TogglePin(item);
                 menu.Items.Add(miPin);

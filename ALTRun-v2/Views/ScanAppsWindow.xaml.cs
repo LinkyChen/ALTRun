@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using ALTRun.Models;
 using ALTRun.Services;
@@ -38,6 +39,20 @@ namespace ALTRun.Views
                 _collectionView?.Refresh();
                 UpdateStatusText();
             };
+            // Esc 关闭窗口：与「取消」按钮走同一条路径（CloseWindow），
+            // Owner 关系、OnClosed 里的计时器清理与点按钮完全一致。
+            // 用冒泡阶段的 KeyDown 而非 PreviewKeyDown：让 DataGrid 单元格编辑、
+            // 输入法候选框等子控件先消费 Esc 取消自身状态，它们没处理完时再关窗，
+            // 避免"正在改单元格，按 Esc 直接把整个窗口关掉"。
+            KeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape)
+                {
+                    CloseWindow();
+                    e.Handled = true;
+                }
+            };
+
             Loaded += async (s, e) => await StartScanAsync();
         }
 
@@ -197,7 +212,7 @@ namespace ALTRun.Views
                 ConfirmDialogWindow.Confirm(this, AppStrings.ImportSelectedSuccessTitle,
                     string.Format(AppStrings.ImportSelectedSuccessFormat, count),
                     AppStrings.OkButton, string.Empty, focusSecondary: false);
-                SafeClose(true);
+                CloseWindow();
             }
             else
             {
@@ -208,19 +223,20 @@ namespace ALTRun.Views
 
         private void BtnCancel_Click(object sender, RoutedEventArgs e)
         {
-            SafeClose(false);
+            CloseWindow();
         }
 
-        private void SafeClose(bool? dialogResult = null)
+        /// <summary>
+        /// 关闭本窗口。本窗口由 App.OpenScanAppsWindow 以 Show() 非模态打开，
+        /// 没有 DialogResult 语义：原实现给 DialogResult 赋值，非模态窗口会抛
+        /// InvalidOperationException，再靠 catch 兜底走到 Close()——功能虽对，
+        /// 但用异常做流程控制，调试时每次关闭都会留下一次首机会异常。
+        /// 导入结果由 ImportedCount 属性回传，调用方不读 DialogResult，直接关闭即可。
+        /// （欢迎向导 WelcomeWizardWindow 是 ShowDialog 真模态，那边仍需要 DialogResult。）
+        /// </summary>
+        private void CloseWindow()
         {
-            try
-            {
-                DialogResult = dialogResult;
-            }
-            catch
-            {
-                Close();
-            }
+            Close();
         }
 
         protected override void OnClosed(EventArgs e)
