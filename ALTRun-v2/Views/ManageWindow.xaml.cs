@@ -820,17 +820,21 @@ namespace ALTRun.Views
         }
 
         /// <summary>
-        /// 构建“置顶 / 取消置顶”两态图标。
-        /// 置顶态为倾斜 45° 的图钉（帽朝右上、针尖朝左下）；取消态为同视觉重量的粗体 ×，
-        /// 两者共用同一套徽标规格，在菜单里并列时不会一大一小。
+        /// “置顶”动作的图标：倾斜 45° 的图钉（帽朝右上、针尖朝左下）。
+        /// 注意图标对应的是**将要执行的动作**，不是当前状态——菜单文字写“置顶”时
+        /// 给的必须是图钉，写“取消置顶”时才给 ×，两者语义须一致。
         /// </summary>
-        private UIElement CreatePinIcon(bool pinned)
+        private UIElement CreatePinIcon()
         {
-            if (pinned)
-            {
-                return CreateContextIcon(Geometry.Parse(PinGlyph), new RotateTransform(45, 12, 12));
-            }
+            return CreateContextIcon(Geometry.Parse(PinGlyph), new RotateTransform(45, 12, 12));
+        }
 
+        /// <summary>
+        /// “取消置顶”动作的图标：与图钉同视觉重量的粗体 ×，
+        /// 与 <see cref="CreatePinIcon"/> 共用同一套徽标规格，在菜单里并列时不会一大一小。
+        /// </summary>
+        private UIElement CreateUnpinIcon()
+        {
             // 两条臂做 Union 合成单一轮廓，消除 EvenOdd 交叉挖空（见 CrossArmDown 注释）
             var cross = new CombinedGeometry(
                 GeometryCombineMode.Union,
@@ -882,10 +886,11 @@ namespace ALTRun.Views
                 ApplySelection(item);
 
                 var menu = new ContextMenu();
+                // 文字与图标同指“将执行的动作”：未置顶时给“置顶 + 图钉”，已置顶时给“取消置顶 + ×”。
                 var miPin = new MenuItem
                 {
                     Header = item.Pinned ? AppStrings.ContextUnpin : AppStrings.ContextPin,
-                    Icon = CreatePinIcon(item.Pinned)
+                    Icon = item.Pinned ? CreateUnpinIcon() : CreatePinIcon()
                 };
                 miPin.Click += (_, _) => TogglePin(item);
                 menu.Items.Add(miPin);
