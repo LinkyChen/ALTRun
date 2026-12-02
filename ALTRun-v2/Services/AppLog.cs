@@ -25,6 +25,12 @@ namespace ALTRun.Services
         private static readonly string? LogDirectory = ResolveLogDirectory();
         private static bool _disabled;
         private static bool _cleanupDone;
+        private static bool _directoryReady;
+
+        // 日期串缓存：原实现每次写日志都要做两次 DateTime.Now 格式化（HH:mm:ss.fff 与 yyyy-MM-dd），
+        // 异常风暴时这部分纯属浪费。跨天时重算一次即可。
+        private static DateTime _cachedDate = DateTime.MinValue;
+        private static string _cachedDateText = string.Empty;
 
         /// <summary>写入一条普通事件日志。</summary>
         public static void Write(string message) => Write(message, null);
@@ -58,8 +64,10 @@ namespace ALTRun.Services
 
             try
             {
+                DateTime now = DateTime.Now;
+
                 var sb = new StringBuilder(message.Length + 64);
-                sb.Append(DateTime.Now.ToString("HH:mm:ss.fff")).Append("  ").Append(message);
+                sb.Append(now.ToString("HH:mm:ss.fff")).Append("  ").Append(message);
                 if (ex != null)
                 {
                     sb.Append(" | ").Append(ex.GetType().Name).Append(": ").Append(ex.Message);
@@ -69,11 +77,16 @@ namespace ALTRun.Services
                     }
                 }
 
-                string file = Path.Combine(LogDirectory, $"{DateTime.Now:yyyy-MM-dd}.log");
+                string file = Path.Combine(LogDirectory, GetDateText(now));
 
                 lock (SyncRoot)
                 {
-                    Directory.CreateDirectory(LogDirectory);
+                    // 目录创建只做一次，不必每次写日志都走一遍
+                    if (!_directoryReady)
+                    {
+                        Directory.CreateDirectory(LogDirectory);
+                        _directoryReady = true;
+                    }
                     RotateIfTooLarge(file);
                     File.AppendAllText(file, sb.ToString() + Environment.NewLine, Encoding.UTF8);
                 }
@@ -102,6 +115,17 @@ namespace ALTRun.Services
                 Debug.WriteLine($"[ALTRun] 解析日志目录失败: {ex.Message}");
                 return null;
             }
+        }
+
+        /// <summary>返回当日日志文件名（yyyy-MM-dd.log）。跨天时才重新格式化，避免每条日志都做一次。</summary>
+        private static string GetDateText(DateTime now)
+        {
+            if (now.Date != _cachedDate)
+            {
+                _cachedDate = now.Date;
+                _cachedDateText = now.ToString("yyyy-MM-dd") + ".log";
+            }
+            return _cachedDateText;
         }
 
         /// <summary>超过上限就把当前文件滚成 .1（覆盖上一次的 .1），保证日志不会无限增长。</summary>

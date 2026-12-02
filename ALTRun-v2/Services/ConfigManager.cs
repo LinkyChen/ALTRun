@@ -29,6 +29,7 @@ namespace ALTRun.Services
         /// 刻意不做全盘索引：启动器的定位是 1MB 级轻量，索引数据库是最大的复杂度来源。
         /// </summary>
         public List<string> FileSearchRoots { get; set; } = new();
+
         public List<ShortCutItem> ShortCuts { get; set; } = new();
     }
 
@@ -322,16 +323,32 @@ namespace ALTRun.Services
             }
 
             bool written = false;
+
+            // 草稿项（管理中点"新建项"产生的占位条目）只在内存：序列化前临时摘出，写完按原索引放回。
+            // 这是"占位项免落盘"的兜底——原实现只是不主动 Save，但只要别的路径（执行快捷项触发
+            // 频次自增的 1.5s 延迟保存、切主题、拖放、隐藏窗口改尺寸）调了 Save()，
+            // 内存里的占位项就会被一起序列化进磁盘。摘出再放回既不改数据模型语义，
+            // 也不影响 ManageWindow 里按引用查找/normal 的既有逻辑。
+            var drafts = DetachDrafts();
+
             try
             {
                 var options = new JsonSerializerOptions { WriteIndented = true };
                 string json = JsonSerializer.Serialize(Settings, options);
                 WriteAllTextAtomic(_jsonConfigPath, json);
+
+                // 频次同步写独立文件：exe 更新时只替换 exe，这个文件不动，历史使用次数就不会丢。
+                // 必须在草稿仍被摘出的状态下调用，否则草稿会被写进频次文件。
+                _freqStore.SaveFrom(Settings.ShortCuts);
                 written = true;
             }
             catch (Exception ex)
             {
                 AppLog.Write($"[ALTRun] ConfigManager.cs:164 静默异常: {ex.Message}");
+            }
+            finally
+            {
+                ReattachDrafts(drafts);
             }
 
             // 只有确实写盘成功才清脏标记：写失败（目标被独占 / 目录只读）时保留 _isDirty，
@@ -344,9 +361,34 @@ namespace ALTRun.Services
             {
                 _isDirty = true;
             }
+        }
 
-            // 频次同步写入独立文件：exe 更新时只替换 exe，这个文件不动，历史使用次数就不会丢。
-            _freqStore.SaveFrom(Settings.ShortCuts);
+        /// <summary>把草稿项从待序列化的列表中摘出，返回它们的原索引（升序），供写盘后原位放回。</summary>
+        private List<(int Index, ShortCutItem Item)> DetachDrafts()
+        {
+            var drafts = new List<(int Index, ShortCutItem Item)>();
+            var list = Settings.ShortCuts;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                if (list[i].IsDraft)
+                {
+                    drafts.Add((i, list[i]));
+                    list.RemoveAt(i);
+                }
+            }
+            // 上面是倒序遍历，恢复成升序后按索引插回，位置才与摘出前一致
+            drafts.Reverse();
+            return drafts;
+        }
+
+        private void ReattachDrafts(List<(int Index, ShortCutItem Item)> drafts)
+        {
+            if (drafts.Count == 0) return;
+            var list = Settings.ShortCuts;
+            foreach (var (index, item) in drafts)
+            {
+                list.Insert(Math.Min(index, list.Count), item);
+            }
         }
 
         /// <summary>
