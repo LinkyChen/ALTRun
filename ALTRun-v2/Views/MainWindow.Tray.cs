@@ -98,7 +98,9 @@ namespace ALTRun.Views
                 RefreshTrayMenuState();
 
                 var helper = new WindowInteropHelper(this);
-                SetForegroundWindow(helper.Handle);
+                // 托盘菜单弹出前必须让本进程持有前台，否则点击菜单外部不会自动收起。
+                // 走统一的抢前台入口（点击托盘图标时本进程已是输入方，快路径一次即成功）。
+                SystemController.ForceForeground(helper.Handle);
                 _trayMenu!.IsOpen = true;
             });
         }

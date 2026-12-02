@@ -242,7 +242,14 @@ namespace ALTRun.Services
                         var exePath = subKey.GetValue("ExecutablePath") as string;
                         if (!string.IsNullOrEmpty(exePath) && exePath.Equals(currentExe, StringComparison.OrdinalIgnoreCase))
                         {
-                            subKey.SetValue("IsPromoted", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                            // 只在「该值还不存在」时写入默认的常驻状态。
+                            // 原实现每次启动都无条件写 1，会把用户手动收进溢出区的选择又改回来——
+                            // 用户明明右键设成"不显示在任务栏"，下次启动又被顶出来，是一个持续惹人的 bug。
+                            if (subKey.GetValue("IsPromoted") == null)
+                            {
+                                subKey.SetValue("IsPromoted", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                                AppLog.Write("[ALTRun] 托盘图标首次注册：默认设为常驻任务栏（IsPromoted=1）");
+                            }
                         }
                     }
                 }

@@ -21,6 +21,69 @@ namespace ALTRun.Services
         [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();
 
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool AllowSetForegroundWindow(int dwProcessId);
+
+        /// <summary>AllowSetForegroundWindow 的"任意进程"参数。</summary>
+        public const int ASFW_ANY = -1;
+
+        /// <summary>
+        /// 把「允许设置前台窗口」的权限让渡出去。由即将退出的第二个实例调用：
+        /// 它是被资源管理器/用户手势拉起的，天生持有该权限，而已经在运行的实例没有。
+        /// 不让渡的话，主实例弹出的窗口只会画在最上层却拿不到键盘焦点（打字打到别的程序里）。
+        /// </summary>
+        public static bool AllowAnyProcessSetForeground()
+        {
+            try
+            {
+                return AllowSetForegroundWindow(ASFW_ANY);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write($"[ALTRun] AllowSetForegroundWindow 失败: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 把指定窗口带到前台（主界面呼出、托盘菜单、添加对话框共用这一份实现）。
+        /// 两级递进，正常路径一次就返回：
+        /// <list type="number">
+        /// <item>直接 SetForegroundWindow —— 用户刚按过热键、或第二个实例已让渡权限时成功。</item>
+        /// <item>注入一个空按键刷新本线程的"最后输入时间"后再试 —— 常规的前台锁定绕过手段。</item>
+        /// </list>
+        /// <para>
+        /// 刻意<b>不做</b> AttachThreadInput 那一级：它会把本线程与前台线程的输入队列临时合并，
+        /// 属于跨进程输入注入，且一旦合并期间有异常会牵连对方程序的键盘状态。
+        /// 两级都失败时宁可让窗口"显示在最上层但焦点在别处"，也不碰这类注入。
+        /// </para>
+        /// </summary>
+        public static bool ForceForeground(IntPtr hWnd)
+        {
+            if (hWnd == IntPtr.Zero) return false;
+
+            try
+            {
+                if (SetForegroundWindow(hWnd)) return true;
+
+                keybd_event(0, 0, 0, UIntPtr.Zero);
+                return SetForegroundWindow(hWnd);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write($"[ALTRun] SystemController.ForceForeground 失败: {ex.Message}");
+                return false;
+            }
+        }
+
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 

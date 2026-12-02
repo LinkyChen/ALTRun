@@ -144,12 +144,16 @@ namespace ALTRun.Services
         /// （SizeToContent 窗口必须等 Loaded 才拿得到实际尺寸）。
         /// </summary>
         /// <param name="window">待定位的对话框。</param>
-        /// <param name="owner">宿主窗口（决定跟随哪个显示器）。</param>
+        /// <param name="owner">
+        /// 宿主窗口（决定跟随哪个显示器）。为 null 或尚未显示时改用鼠标所在显示器——
+        /// "发送到 ALTRun"场景主界面全程不显示（且可能停在屏幕外 -30000），
+        /// 按它的坐标选显示器会把弹窗算到离屏位置。
+        /// </param>
         /// <param name="minMaxHeight">MaxHeight 下限，保证极矮屏幕上内容仍可滚动展示。</param>
         /// <param name="margin">距工作区边缘的预留量。</param>
-        public static void CenterInWorkArea(Window window, Window owner, double minMaxHeight, double margin = 40)
+        public static void CenterInWorkArea(Window window, Window? owner, double minMaxHeight, double margin = 40)
         {
-            Rect area = GetWorkArea(owner);
+            Rect area = (owner != null && owner.IsVisible) ? GetWorkArea(owner) : GetWorkAreaAtCursor(window);
             window.MaxHeight = Math.Max(minMaxHeight, area.Height - margin);
 
             window.Loaded += (_, _) =>

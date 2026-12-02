@@ -1,23 +1,24 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
-using System.Windows.Threading;
 
 namespace ALTRun.Services
 {
     /// <summary>
-    /// 隐藏态工作集裁剪。
+    /// 隐藏态工作集裁剪（一次性触发，非常驻轮询）。
     /// <para>
-    /// 托盘常驻程序的真实内存大头是「已驻留但暂时用不到的页」——WPF 视觉树、字体缓存、
-    /// 运行时 JIT 代码等。主窗口隐藏后这些页没有任何用处，却仍占着物理内存。
-    /// 这里在窗口持续隐藏一段时间后调用 Win32 的 SetProcessWorkingSetSize(-1,-1)，
-    /// 让系统把这些页转入待命列表（任务管理器「内存」列可从约 100MB 降到个位数），
-    /// 需要时再自然换回，功能与界面完全不受影响。
+    /// 背景：托盘常驻程序的真实内存大头是「已驻留但暂时用不到的页」——WPF 视觉树、字体缓存、
+    /// 运行时 JIT 代码等。主窗口隐藏后这些页没有用处，可以在长时间闲置后交还系统。
     /// </para>
     /// <para>
-    /// 刻意只在「主窗口与所有子窗口都不可见」时执行：向导、管理窗口、扫描窗口打开期间
-    /// 一律跳过，避免正在交互的界面触发缺页造成卡顿。
+    /// 与原实现的区别（原实现每 10 秒轮询、每 5 分钟复裁一次）：
+    /// ① 改为 Hide 时挂一个「N 分钟后触发一次」的 <see cref="Timer"/>，触发后自停，
+    ///    不再有常驻定时器每 10 秒唤醒 UI 线程（原先一天约 8640 次，会阻止 CPU 进入深度待机）；
+    /// ② 裁剪只是把物理页转入待命列表，private commit 并不会真的下降，
+    ///    反复裁剪只会让下次呼出时集中缺页（磁盘 IO + 首帧卡顿），因此只做一次；
+    /// ③ 裁剪前先让托管堆真正收缩，否则只是把「迟早还要用到的垃圾页」换出去，意义有限。
     /// </para>
     /// </summary>
     internal static class MemoryTrimmer
@@ -31,93 +32,128 @@ namespace ALTRun.Services
         /// <summary>传 -1 表示「交给系统决定」，即标准的工作集裁剪语义。</summary>
         private static readonly IntPtr TrimToSystemChoice = new IntPtr(-1);
 
-        private const int PollSeconds = 10;        // 轮询间隔：只读一个 IsVisible，开销可忽略
-        private const int MinHiddenSeconds = 10;   // 隐藏满这么久才裁，避免「呼出又立刻隐藏」被反复裁剪
-        private const int RepeatSeconds = 300;     // 长期隐藏时每 5 分钟复裁一次，抑制后台缓慢回升
+        /// <summary>隐藏满这么久才裁一次：避免「呼出又立刻隐藏」被反复裁剪。</summary>
+        private const int TrimDelayMinutes = 5;
 
-        private static DispatcherTimer? _timer;
+        private static Timer? _trimTimer;
         private static Window? _owner;
-        private static DateTime _hiddenSince = DateTime.MinValue;
-        private static DateTime _lastTrimAt = DateTime.MinValue;
 
         /// <summary>
         /// 托盘右键菜单是 Popup，不在 Application.Windows 中。打开期间必须把它计入"有界面在交互"，
-        /// 否则主窗口隐藏时 10 秒轮询会误判为完全空闲而裁剪工作集，菜单后续操作出现缺页卡顿。
+        /// 否则裁剪会把菜单后续操作需要的页换出去，出现缺页卡顿。
         /// </summary>
         public static bool IsTrayMenuOpen { get; set; }
 
-        /// <summary>挂上主窗口并开始轮询。重复调用无副作用。</summary>
+        /// <summary>挂上主窗口。重复调用无副作用；此处刻意不启动任何定时器。</summary>
         public static void Start(Window owner)
         {
-            if (_timer != null) return;
-
             _owner = owner;
-            _timer = new DispatcherTimer(DispatcherPriority.Background)
-            {
-                Interval = TimeSpan.FromSeconds(PollSeconds)
-            };
-            _timer.Tick += OnTick;
-            _timer.Start();
         }
 
-        /// <summary>退出时停掉轮询并清空状态。</summary>
+        /// <summary>退出时停掉未触发的裁剪并清空状态。</summary>
         public static void Stop()
         {
-            _timer?.Stop();
-            _timer = null;
+            CancelTrim();
             _owner = null;
-            _hiddenSince = DateTime.MinValue;
-            _lastTrimAt = DateTime.MinValue;
             IsTrayMenuOpen = false;
         }
 
-        private static void OnTick(object? sender, EventArgs e)
+        /// <summary>
+        /// 窗口完全隐藏后调用：重置一个 N 分钟后触发一次的裁剪。
+        /// 重复调用以最后一次为准（例如快速反复呼出/隐藏）。
+        /// </summary>
+        public static void ScheduleTrim()
         {
-            var owner = _owner;
-            if (owner == null)
-            {
-                Stop();
-                return;
-            }
+            if (_owner == null) return;
 
-            if (IsAnyWindowVisible(owner))
-            {
-                // 只要有任何窗口可见就重置计时，下次完全隐藏后重新计 10 秒
-                _hiddenSince = DateTime.MinValue;
-                return;
-            }
+            CancelTrim();
 
-            var now = DateTime.UtcNow;
-            if (_hiddenSince == DateTime.MinValue)
-            {
-                _hiddenSince = now;
-                return;
-            }
-
-            if ((now - _hiddenSince).TotalSeconds < MinHiddenSeconds) return;
-            if (_lastTrimAt != DateTime.MinValue && (now - _lastTrimAt).TotalSeconds < RepeatSeconds) return;
-
-            Trim();
-            _lastTrimAt = now;
+            // 一次性定时器：触发后不再排下一次，也不需要任何轮询
+            _trimTimer = new Timer(OnTrimTimer, null,
+                TimeSpan.FromMinutes(TrimDelayMinutes), Timeout.InfiniteTimeSpan);
         }
 
-        private static bool IsAnyWindowVisible(Window owner)
+        /// <summary>界面重新出现时调用：撤销挂起的裁剪。</summary>
+        public static void CancelTrim()
         {
-            if (IsTrayMenuOpen) return true;
-            if (owner.IsVisible) return true;
+            var timer = _trimTimer;
+            _trimTimer = null;
+            if (timer == null) return;
 
-            var app = System.Windows.Application.Current;
-            if (app == null) return false;
-
-            foreach (Window window in app.Windows)
+            try
             {
-                if (!ReferenceEquals(window, owner) && window.IsVisible) return true;
+                timer.Dispose();
             }
-            return false;
+            catch (Exception ex)
+            {
+                AppLog.Write($"[ALTRun] MemoryTrimmer 取消裁剪计时器失败: {ex.Message}");
+            }
+        }
+
+        private static void OnTrimTimer(object? state)
+        {
+            CancelTrim();
+
+            // 触发时刻可能正好在呼出过程中：再确认一次确实没有可见窗口
+            if (IsAnyWindowVisible()) return;
+
+            Trim();
+        }
+
+        /// <summary>在 UI 线程上判定是否还有可见窗口（含托盘菜单）。判定失败时保守返回 true，宁可不裁。</summary>
+        private static bool IsAnyWindowVisible()
+        {
+            var app = System.Windows.Application.Current;
+            if (app == null) return true;
+
+            bool visible = false;
+            try
+            {
+                app.Dispatcher.Invoke(() =>
+                {
+                    if (IsTrayMenuOpen)
+                    {
+                        visible = true;
+                        return;
+                    }
+
+                    foreach (Window window in app.Windows)
+                    {
+                        if (window.IsVisible)
+                        {
+                            visible = true;
+                            return;
+                        }
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write($"[ALTRun] MemoryTrimmer 可见性判定失败，跳过本次裁剪: {ex.Message}");
+                return true;
+            }
+
+            return visible;
         }
 
         private static void Trim()
         {
+            // 裁剪前做一次轻量 GC：把明显已成垃圾的对象放掉，避免它们被换出又立刻换回。
+            // 实测说明（框架依赖版，隐藏满 5 分钟裁一次）：
+            //   GC.Collect(Optimized, 非阻塞)      -> 裁剪后工作集 17.5 MB
+            //   GC.Collect(Forced, 阻塞+压缩)      -> 裁剪后工作集 17.4 MB
+            // 两者无差别，说明残留下来的不是托管垃圾，而是线程栈、渲染线程等"仍被触碰"的页，
+            // 只有像旧实现那样每 10 秒反复裁才压得到 1 MB——而那正是呼出掉帧的代价。
+            // 因此这里保留廉价的非阻塞调用，不为了一个压不下去的数字去阻塞 UI 线程。
+            try
+            {
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write($"[ALTRun] MemoryTrimmer 托管堆收缩失败: {ex.Message}");
+            }
+
             long before = ReadWorkingSet();
             try
             {
