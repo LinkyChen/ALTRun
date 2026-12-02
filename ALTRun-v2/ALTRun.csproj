@@ -8,9 +8,15 @@
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>ALTRun.ico</ApplicationIcon>
-    <Version>2.0.8.9</Version>
-    <AssemblyVersion>2.0.8.9</AssemblyVersion>
-    <FileVersion>2.0.8.9</FileVersion>
+    <!--
+      版本号策略：前三段手工（发布时按语义递增），第四段由构建时的 git 提交数自动生成。
+      以前三段手工、第四段固定 0，导致"同一版本号对应多个不同二进制"——在线更新按版本比较，
+      根本分不清用户装的是哪一次构建。改成自动递增后，任何一次提交后重新构建都会拿到新号。
+      没有 .git（拷走源码单独编译）时回退为 0，不影响可编译性。
+    -->
+    <VersionPrefix>2.0.9</VersionPrefix>
+    <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
+    <Version>$(VersionPrefix).$(BuildNumber)</Version>
     <Title>ALTRun</Title>
     <Product>ALTRun Modern Quick Launcher</Product>
     <Description>Modern, Blazing Fast Quick Launcher for Windows 10 &amp; 11</Description>
@@ -36,5 +42,38 @@
          后者在本机 SDK 下未写入 runtimeconfig.json，实测无效。 -->
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
   </ItemGroup>
+
+  <!--
+    构建期版本号：在生成 AssemblyInfo 之前，用 git 提交数填第四段。
+    必须在 GetAssemblyAttributes 之前跑，因为 AssemblyVersion / FileVersion / InformationalVersion
+    这三个属性就是在那个目标里被读走的。
+    关闭方式：dotnet build -p:ALTRunSkipGitVersion=true（离线归档、没有 .git 时也可用）。
+  -->
+  <Target Name="ComputeGitBuildNumber"
+          BeforeTargets="GetAssemblyAttributes"
+          Condition="'$(ALTRunSkipGitVersion)' != 'true' and '$(MSBuildProjectName)' == 'ALTRun'">
+    <Exec Command="git rev-list --count HEAD"
+          WorkingDirectory="$(MSBuildProjectDirectory)"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="Low"
+          IgnoreExitCode="true"
+          ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_GitCommitCount" />
+      <Output TaskParameter="ExitCode" PropertyName="_GitCommitExitCode" />
+    </Exec>
+
+    <PropertyGroup Condition="'$(_GitCommitExitCode)' == '0' and '$(_GitCommitCount)' != ''">
+      <BuildNumber>$([System.String]::Copy('$(_GitCommitCount)').Trim())</BuildNumber>
+    </PropertyGroup>
+
+    <PropertyGroup>
+      <AssemblyVersion>$(VersionPrefix).$(BuildNumber)</AssemblyVersion>
+      <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
+      <InformationalVersion>$(VersionPrefix).$(BuildNumber)</InformationalVersion>
+      <Version>$(VersionPrefix).$(BuildNumber)</Version>
+    </PropertyGroup>
+
+    <Message Importance="high" Text="ALTRun 版本号 → $(VersionPrefix).$(BuildNumber)（第四段=git 提交数，来源 $(MSBuildProjectDirectory)）" />
+  </Target>
 
 </Project>
