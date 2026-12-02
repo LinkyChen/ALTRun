@@ -21,11 +21,13 @@ namespace ALTRun.Views
     {
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            // 任何按键决策前先把待处理的防抖搜索落地，保证基于最新输入结果操作
-            FlushPendingSearch();
+            // 只在「会读取候选列表」的操作键上才把待触发的防抖搜索落地（见下方各分支）。
+            // 原先在方法入口无条件调用：WPF 的 PreviewKeyDown 早于文本写入，
+            // 于是每敲一个字符都会先同步搜一遍「上一次输入」，按键重复与 IME 组合时更要跑两遍。
 
             if (e.Key == Key.Escape)
             {
+                FlushPendingSearch();
                 // 第一次 Esc：清空输入但保留界面；第二次（输入本来就是空的）Esc：隐藏界面
                 if (!string.IsNullOrEmpty(SearchBox.Text))
                 {
@@ -38,6 +40,24 @@ namespace ALTRun.Views
                 HideWindow();
                 e.Handled = true;
                 return;
+            }
+
+            // 只有「会读取候选列表」的按键才把防抖搜索落地；普通字符输入不落地，
+            // 否则等于每敲一个字都先同步搜一遍「上一次输入」，防抖彻底失效。
+            Key probeKey = e.Key == Key.System
+                ? e.SystemKey
+                : (e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key);
+            bool needsFreshResult =
+                probeKey == Key.Enter || probeKey == Key.Tab ||
+                probeKey == Key.Up || probeKey == Key.Down ||
+                probeKey == Key.Space ||
+                (probeKey == Key.D && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control) ||
+                (probeKey >= Key.D0 && probeKey <= Key.D9) ||
+                (probeKey >= Key.NumPad0 && probeKey <= Key.NumPad9);
+
+            if (needsFreshResult)
+            {
+                FlushPendingSearch();
             }
 
             // 输入后按空格 = 执行当前选中项（Shift+Space 仍可输入普通空格）
@@ -244,6 +264,11 @@ namespace ALTRun.Views
             var fileList = files.Where(f => !string.IsNullOrWhiteSpace(f) && File.Exists(f)).ToList();
             if (fileList.Count == 0) return;
 
+            // "发送到 ALTRun"是直接弹添加对话框的（主界面全程不显示），此时本窗口
+            // IsVisible=false 且坐标可能停在屏幕外 -30000，不能当宿主：
+            // 传 null 让提示窗按鼠标所在显示器居中，且不被隐藏的 Owner 连带影响。
+            Window? dialogOwner = IsVisible ? this : null;
+
             var shortcuts = App.Config.Settings.ShortCuts;
             var usedKeys = new HashSet<string>(
                 shortcuts.Where(s => !string.IsNullOrWhiteSpace(s.ShortCut)).Select(s => s.ShortCut),
@@ -272,7 +297,7 @@ namespace ALTRun.Views
                         }
                         anyAdded = true;
                         // 与管理中心导入同一套主题提示窗（原来这里是系统 MessageBox）
-                        ConfirmDialogWindow.Confirm(this, AppStrings.ImportTitle,
+                        ConfirmDialogWindow.Confirm(dialogOwner, AppStrings.ImportTitle,
                             string.Format(AppStrings.ImportSuccessFormat, imported.Count),
                             AppStrings.OkButton, string.Empty, focusSecondary: false);
                     }
@@ -302,7 +327,7 @@ namespace ALTRun.Views
                         string body = string.Format(AppStrings.SendToReplaceFormat,
                             existing.ShortCut, existing.Name, existing.CommandLine);
                         // 右"否"默认聚焦（对齐系统 MessageBox 的默认 No）：误按回车也不会覆盖原项
-                        bool replace = ConfirmDialogWindow.Confirm(this, AppStrings.SendToReplaceTitle, body,
+                        bool replace = ConfirmDialogWindow.Confirm(dialogOwner, AppStrings.SendToReplaceTitle, body,
                             AppStrings.YesButton, AppStrings.NoButton, focusSecondary: true);
                         if (!replace) continue; // 否：保留原项
 

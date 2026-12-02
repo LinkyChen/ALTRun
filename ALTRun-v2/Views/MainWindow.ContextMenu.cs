@@ -75,6 +75,15 @@ namespace ALTRun.Views
 
         private void ShowItemContextMenu(ShortCutItem item, FrameworkElement targetElement)
         {
+            // 动态候选（`f ` 文件搜索结果）不来自配置文件，只给一个只读动作。
+            // 不能复用下面的菜单：编辑/删除都按 Id 回查原始配置项，对动态项要么静默失败，
+            // 要么在"恰好同名"的情况下删错东西。
+            if (item.IsSpecialCommand)
+            {
+                ShowTransientItemContextMenu(item, targetElement);
+                return;
+            }
+
             var menu = new ContextMenu();
             if (TryFindResource("ModernContextMenu") is Style menuStyle)
             {
@@ -161,6 +170,35 @@ namespace ALTRun.Views
                 };
                 menu.Items.Add(miOpenDir);
             }
+
+            menu.PlacementTarget = targetElement;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+            menu.IsOpen = true;
+        }
+
+        /// <summary>
+        /// 动态候选的右键菜单：只保留"打开所在目录"（文件搜索结果必须是真实路径才有意义）。
+        /// 提前返回而不是禁用菜单项，避免出现一排灰色不可点、看不出为什么的条目。
+        /// </summary>
+        private void ShowTransientItemContextMenu(ShortCutItem item, FrameworkElement targetElement)
+        {
+            string? dir = ResolveTargetDirectory(item);
+            if (string.IsNullOrEmpty(dir)) return;
+
+            var menu = new ContextMenu();
+            if (TryFindResource("ModernContextMenu") is Style menuStyle)
+            {
+                menu.Style = menuStyle;
+            }
+
+            var miOpenDir = new MenuItem
+            {
+                Header = AppStrings.ContextOpenFolder,
+                InputGestureText = "Ctrl+D",
+                Style = TryFindResource("ModernMenuItem") as Style
+            };
+            miOpenDir.Click += (s, ev) => OpenItemDirectory(item);
+            menu.Items.Add(miOpenDir);
 
             menu.PlacementTarget = targetElement;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;

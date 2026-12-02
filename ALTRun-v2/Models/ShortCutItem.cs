@@ -38,7 +38,10 @@ namespace ALTRun.Models
         private string _shortCut = string.Empty;
         private string _name = string.Empty;
         private string _commandLine = string.Empty;
+        private string _displayIndex = string.Empty;
         private int _freq;
+        private bool _pinned;
+        private long _lastUsedAt;
 
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
@@ -70,6 +73,47 @@ namespace ALTRun.Models
 
         public ParamType ParamType { get; set; } = ParamType.ptNone;
 
+        /// <summary>
+        /// 置顶：空输入页优先展示。写入配置持久化，老配置缺该字段时按 false 处理（100% 向后兼容）。
+        /// </summary>
+        public bool Pinned
+        {
+            get => _pinned;
+            set
+            {
+                if (_pinned != value)
+                {
+                    _pinned = value;
+                    Notify();
+                    // 表格里的"置顶"标记列绑定 PinMark，必须一并通知，否则勾掉置顶后图标不消失
+                    Notify(nameof(PinMark));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 最近使用时间（Unix 秒，0 表示从未使用）。
+        /// 用 long 而不是 DateTime：JSON 里是纯数字，不依赖时区/格式串，也不会被反序列化默认值干扰。
+        /// </summary>
+        public long LastUsedAt
+        {
+            get => _lastUsedAt;
+            set { if (_lastUsedAt != value) { _lastUsedAt = value; Notify(); } }
+        }
+
+        /// <summary>管理界面"置顶"列的显示标记（只读派生，不参与序列化）。</summary>
+        [JsonIgnore]
+        public string PinMark => _pinned ? "📌" : string.Empty;
+
+        /// <summary>
+        /// 草稿标记：仅"管理中点新建项"产生的占位条目会置 true。
+        /// 它只存在于内存，ConfigManager.Save() 序列化时会把草稿临时摘出——
+        /// 这样即使中途有别的路径（执行快捷项触发频次自增的延迟保存、切主题等）
+        /// 意外调用了 Save()，占位项也不会被写进磁盘。
+        /// </summary>
+        [JsonIgnore]
+        public bool IsDraft { get; set; }
+
         [JsonIgnore]
         public string PinyinInitials { get; set; } = string.Empty;
 
@@ -96,7 +140,13 @@ namespace ALTRun.Models
         public ImageSource? IconSource { get; set; }
 
         [JsonIgnore]
-        public string DisplayIndex { get; set; } = string.Empty;
+        public string DisplayIndex
+        {
+            get => _displayIndex;
+            // 必须是可通知属性：主界面采用「原地更新候选对象」而非重建 ItemsSource，
+            // 若这里不通知，序号徽标在排序变化时不会刷新，会显示上一轮的旧序号。
+            set { if (_displayIndex != value) { _displayIndex = value; Notify(); } }
+        }
 
         [JsonIgnore]
         public int MatchScore { get; set; } = 0;
@@ -121,6 +171,8 @@ namespace ALTRun.Models
                 WorkingDir = WorkingDir,
                 Freq = Freq,
                 ParamType = ParamType,
+                Pinned = Pinned,
+                LastUsedAt = LastUsedAt,
                 PinyinInitials = PinyinInitials,
                 PinyinShortcut = PinyinShortcut,
                 PinyinFull = PinyinFull,
@@ -133,6 +185,47 @@ namespace ALTRun.Models
                 MatchScore = 0,
                 IsSpecialCommand = false
             };
+        }
+
+        /// <summary>
+        /// 把另一个条目的状态整体写入本实例，且**不改变对象身份**。
+        /// <para>
+        /// 主界面用它做「原地更新」：ListBox 的容器与选中态得以保留，不必每次搜索都重建 10 行视觉树。
+        /// </para>
+        /// <para>
+        /// ⚠ 必须与 <see cref="CopyForDisplay"/> 保持字段一致——尤其是 <see cref="Id"/>：
+        /// 右键菜单的「删除 / 编辑」是按 Id 定位原始配置项的，若只同步显示字段而漏掉 Id，
+        /// 该行换了内容后仍会去删/改上一行对应的条目（静默删错东西）。
+        /// </para>
+        /// </summary>
+        public void CopyDisplayStateFrom(ShortCutItem src)
+        {
+            if (src == null || ReferenceEquals(src, this)) return;
+
+            Id = src.Id;
+            ShortCut = src.ShortCut;
+            Name = src.Name;
+            CommandLine = src.CommandLine;
+            WorkingDir = src.WorkingDir;
+            Freq = src.Freq;
+            ParamType = src.ParamType;
+            Pinned = src.Pinned;
+            LastUsedAt = src.LastUsedAt;
+
+            PinyinInitials = src.PinyinInitials;
+            PinyinShortcut = src.PinyinShortcut;
+            PinyinFull = src.PinyinFull;
+            LowerShortCut = src.LowerShortCut;
+            LowerName = src.LowerName;
+            LowerPinyinInitials = src.LowerPinyinInitials;
+            LowerPinyinShortcut = src.LowerPinyinShortcut;
+
+            IsSpecialCommand = src.IsSpecialCommand;
+            DisplayIndex = src.DisplayIndex;
+            MatchScore = src.MatchScore;
+
+            // 与 CopyForDisplay 一致：图标属于展示态，由渲染流程重新决定，不在此继承
+            IconSource = null;
         }
     }
 }

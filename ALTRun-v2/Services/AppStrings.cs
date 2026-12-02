@@ -1,4 +1,4 @@
-﻿namespace ALTRun.Services
+namespace ALTRun.Services
 {
     /// <summary>
     /// 集中管理用户可见的 UI 文本（菜单标题、MessageBox 标题/正文、按钮、状态提示等）。
@@ -30,6 +30,8 @@
         public const string ContextEdit = "编辑本条目";
         public const string ContextDelete = "删除本条目";
         public const string ContextOpenFolder = "打开目标程序目录";
+        public const string ContextPin = "置顶（空输入时优先显示）";
+        public const string ContextUnpin = "取消置顶";
 
         // ── 更新检查 ──────────────────────────────────────────
         public const string UpdateTitleNewVersion = "ALTRun 发现新版本";
@@ -201,6 +203,7 @@
         public const string GridHeaderName = "名称 / 说明";
         public const string GridHeaderCommandLine = "命令行 / 目标路径";
         public const string GridHeaderFreq = "频次";
+        public const string GridHeaderPinned = "置顶";
         public const string LabelShortCut = "快捷词:";
         // 用全角空格补齐为 3 个字符宽，与"快捷词"等宽，保证冒号上下对齐
         public const string LabelName = "名　称:";

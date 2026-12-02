@@ -11,7 +11,10 @@
         Background="{DynamicResource WindowBg}"
         Foreground="{DynamicResource TextPrimary}"
         FontSize="16"
-        FontFamily="Segoe UI, Microsoft YaHei UI, sans-serif">
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
 
     <Window.Resources>
         <!-- 基础色彩画刷初始值 (默认深色模式) -->
@@ -339,6 +342,17 @@
                             <Setter Property="Padding" Value="16,0"/>
                             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                             <Setter Property="FontFamily" Value="Consolas, Cascadia Code, monospace"/>
+                            <Setter Property="FontSize" Value="15"/>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+
+                <!-- 置顶标记列：空输入页优先展示置顶项（右键菜单可在"置顶/取消置顶"间切换） -->
+                <DataGridTextColumn Header="{x:Static svc:AppStrings.GridHeaderPinned}" Binding="{Binding PinMark}" Width="64">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="HorizontalAlignment" Value="Center"/>
                             <Setter Property="FontSize" Value="15"/>
                         </Style>
                     </DataGridTextColumn.ElementStyle>

@@ -94,7 +94,7 @@ namespace ALTRun.Views
             try
             {
                 var ver = typeof(ManageWindow).Assembly.GetName().Version;
-                string verStr = ver != null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v2.0.8";
+                string verStr = ver != null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v2.0.8.8";
                 Title = string.Format(AppStrings.ManageTitleFormat, verStr);
             }
             catch
@@ -571,6 +571,8 @@ namespace ALTRun.Views
                 saving.Name = name;
                 saving.CommandLine = command;
                 saving.ParamType = GetSelectedParamType();
+                // 用户已明确点"保存修改"，草稿转正：此后 Save() 才会把它写进配置
+                saving.IsDraft = false;
 
                 // 兜底：该项可能已被"丢弃未使用占位项"逻辑摘出配置（表格里还暂时显示着旧行），
                 // 直接保存会让改动落在一个不在配置里的对象上——静默丢失。这里先补回配置。
@@ -675,6 +677,7 @@ namespace ALTRun.Views
                         _pendingNewItem.Name = nm;
                         _pendingNewItem.CommandLine = EditCommandLine.Text.Trim();
                         _pendingNewItem.ParamType = GetSelectedParamType();
+                        _pendingNewItem.IsDraft = false;   // 草稿转正
                         App.Config.RefreshPinyinCache(_pendingNewItem);
                         App.Config.Save();
 
@@ -695,7 +698,10 @@ namespace ALTRun.Views
                 ShortCut = "new",
                 Name = AppStrings.NewShortCutName,
                 CommandLine = "",
-                Freq = 0
+                Freq = 0,
+                // 草稿：ConfigManager.Save() 会把它从序列化列表里摘出，
+                // 只有用户点"保存修改"或关闭时收口确认后才会清除该标记、真正落盘。
+                IsDraft = true
             };
 
             // S4 占位项免落盘：占位条目只进内存，点"保存修改"确认后才落盘。
@@ -784,6 +790,18 @@ namespace ALTRun.Views
         }
 
         /// <summary>
+        /// 切换置顶状态并立即落盘。置顶项在主界面空输入页排在最前（见 SearchEngine 空输入分支），
+        /// 是"每次呼出都要用的那几项"的固定位。
+        /// </summary>
+        private void TogglePin(ShortCutItem item)
+        {
+            if (item == null) return;
+            item.Pinned = !item.Pinned;
+            App.Config.Save();
+            AppLog.Write($"[ALTRun] 置顶状态变更: {item.ShortCut} -> {(item.Pinned ? "置顶" : "取消置顶")}");
+        }
+
+        /// <summary>
         /// 列表右键：先按引用选中被点中的行（复用左键的选中路径，避免 DataGrid 残留选中），
         /// 再弹出右键菜单。菜单里的“删除本条目”走与顶部按钮相同的确认流程。
         /// </summary>
@@ -806,6 +824,13 @@ namespace ALTRun.Views
                 ApplySelection(item);
 
                 var menu = new ContextMenu();
+                var miPin = new MenuItem
+                {
+                    Header = item.Pinned ? AppStrings.ContextUnpin : AppStrings.ContextPin
+                };
+                miPin.Click += (_, _) => TogglePin(item);
+                menu.Items.Add(miPin);
+
                 var miDelete = new MenuItem
                 {
                     Header = AppStrings.ContextDelete,
@@ -1103,6 +1128,7 @@ namespace ALTRun.Views
             }
 
             // 有实际内容但用户没点“保存修改”：静默保存，避免"填了却没生效"
+            pending.IsDraft = false;   // 草稿转正，否则下面的 Save 仍会把它摘出、等于没保存
             App.Config.RefreshPinyinCache(pending);
             App.Config.Save();
             AppLog.Write($"[ALTRun] 关闭管理中心：自动保存未确认的新建项 ShortCut={pending.ShortCut}");

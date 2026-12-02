@@ -22,6 +22,13 @@ namespace ALTRun.Services
         public bool RunAsAdminShortcut { get; set; } = true;
         /// <summary>上次检测到新版本的月份（yyyy-MM），用于每月只检查一次更新</summary>
         public string LastUpdateCheckMonth { get; set; } = string.Empty;
+
+        /// <summary>
+        /// `f ` 文件搜索在"未安装 Everything"时回退枚举的根目录（用户可改）。
+        /// 为空时由 FileSearchService 给出默认值（桌面 / 下载 / 文档 / 一个数据盘）。
+        /// 刻意不做全盘索引：启动器的定位是 1MB 级轻量，索引数据库是最大的复杂度来源。
+        /// </summary>
+        public List<string> FileSearchRoots { get; set; } = new();
         public List<ShortCutItem> ShortCuts { get; set; } = new();
     }
 

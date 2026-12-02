@@ -1,7 +1,10 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -21,7 +24,12 @@ namespace ALTRun.Views
     {
         private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            PlaceholderText.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+            // 只有可见性真的变了才赋值：WPF 依赖属性虽会短路相同值，但这里连比较都省下来
+            var wanted = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+            if (PlaceholderText.Visibility != wanted)
+            {
+                PlaceholderText.Visibility = wanted;
+            }
 
             // 程序内部清空输入（隐藏窗口时）不需要再搜一次
             if (_suspendSearch) return;
@@ -39,14 +47,121 @@ namespace ALTRun.Views
             string query = SearchBox.Text;
             _currentResult = SearchEngine.Search(query, App.Config.Settings.ShortCuts);
 
-            ResultListBox.ItemsSource = _currentResult.Items;
+            // 原地同步到固定显示集合，避免整体替换 ItemsSource 导致 10 行容器全量重建
+            SyncDisplayItems(_currentResult.Items);
+
             // 搜索结果重建后重置到第一项，并同步逻辑索引（SelectedIndex 会被布局重置，不能作为真相源）
             _selectedResultIndex = _currentResult.Items.Count > 0 ? 0 : -1;
             if (_selectedResultIndex >= 0)
             {
                 ResultListBox.SelectedIndex = 0;
             }
+
+            EmptyHintText.Visibility = _currentResult.Items.Count == 0
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
             ResetListScrollToTop();
+
+            // 文件搜索是唯一需要磁盘 IO 的候选来源，异步补入（普通候选项在上面已经出结果）
+            StartFileSearch(query);
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        //  `f 关键词` 异步文件搜索
+        //  用递增 token + 文本比对双重校验丢弃过期结果：
+        //  用户连续敲字时会有多个查询在飞，谁后到不重要，只认"最后一次输入"的结果。
+        // ══════════════════════════════════════════════════════════════
+
+        private int _fileSearchToken;
+        private CancellationTokenSource? _fileSearchCts;
+
+        private void StartFileSearch(string query)
+        {
+            // 不是文件搜索：取消在途查询，避免旧结果在后续输入里冒出来
+            if (!SearchEngine.TryParseFileQuery(query, out string keyword))
+            {
+                _fileSearchCts?.Cancel();
+                return;
+            }
+
+            _fileSearchCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _fileSearchCts = cts;
+            int token = ++_fileSearchToken;
+
+            // 文件结果尚未返回期间不要显示"无匹配结果"，否则用户会先看到一句空提示再看到列表
+            EmptyHintText.Visibility = Visibility.Collapsed;
+
+            _ = RunFileSearchAsync(keyword, query, token, cts.Token);
+        }
+
+        private async Task RunFileSearchAsync(string keyword, string query, int token, CancellationToken ct)
+        {
+            var files = await FileSearchService.SearchAsync(keyword, ct);
+
+            // 过期结果直接丢弃：token 变了说明有更新的查询，文本变了说明用户已经改了输入
+            if (token != _fileSearchToken || ct.IsCancellationRequested) return;
+            if (!string.Equals(SearchBox.Text, query, StringComparison.Ordinal)) return;
+
+            var merged = new List<ShortCutItem>(_currentResult.Items.Count + files.Count);
+            merged.AddRange(_currentResult.Items);
+
+            var seen = new HashSet<string>(
+                _currentResult.Items.Select(x => x.CommandLine ?? string.Empty),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var file in files)
+            {
+                if (seen.Add(file.CommandLine ?? string.Empty)) merged.Add(file);
+            }
+
+            _currentResult = new SearchResult
+            {
+                Items = merged,
+                ExtractedParam = _currentResult.ExtractedParam,
+                RawQuery = _currentResult.RawQuery
+            };
+
+            SyncDisplayItems(merged);
+
+            // 保留用户当前的选择位置；列表变短时收敛到末项
+            if (merged.Count == 0)
+            {
+                _selectedResultIndex = -1;
+            }
+            else
+            {
+                _selectedResultIndex = Math.Max(0, Math.Min(_selectedResultIndex, merged.Count - 1));
+                ResultListBox.SelectedIndex = _selectedResultIndex;
+            }
+
+            EmptyHintText.Visibility = merged.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// 把搜索结果同步到固定的显示集合。
+        /// 条目数不变时逐项「原地更新」（容器与选中态都保留），数量变化时才重建集合。
+        /// 目的：让打字过程中 ListBox 不再反复销毁/重建 10 行数据模板容器。
+        /// </summary>
+        private void SyncDisplayItems(List<ShortCutItem> source)
+        {
+            if (_displayItems.Count == source.Count)
+            {
+                for (int i = 0; i < source.Count; i++)
+                {
+                    // 必须整对象同步（含 Id）：右键菜单的删除/编辑按 Id 定位原始配置项，
+                    // 只同步显示字段会导致「该行换了内容、却删掉上一行的条目」。
+                    _displayItems[i].CopyDisplayStateFrom(source[i]);
+                }
+                return;
+            }
+
+            _displayItems.Clear();
+            for (int i = 0; i < source.Count; i++)
+            {
+                _displayItems.Add(source[i]);
+            }
         }
 
         /// <summary>
@@ -83,11 +198,15 @@ namespace ALTRun.Views
         {
             try
             {
-                var scrollViewer = FindVisualChild<ScrollViewer>(ResultListBox);
+                // 优先用 Loaded 时缓存的引用，避免每次搜索都递归遍历视觉树
+                var scrollViewer = _resultScrollViewer ?? FindVisualChild<ScrollViewer>(ResultListBox);
                 scrollViewer?.ScrollToTop();
-                if (_currentResult.Items.Count > 0 && ResultListBox.Items.Count > 0)
+
+                // 必须用显示集合里的实例：原地更新后 ResultListBox.Items 指向 _displayItems，
+                // 传入 _currentResult.Items 里的旧对象会被 ListBox 视为不在集合中。
+                if (_displayItems.Count > 0)
                 {
-                    ResultListBox.ScrollIntoView(_currentResult.Items[0]);
+                    ResultListBox.ScrollIntoView(_displayItems[0]);
                 }
             }
             catch (Exception ex)
@@ -159,6 +278,11 @@ namespace ALTRun.Views
                     if (original != null)
                     {
                         original.Freq = item.Freq;
+
+                        // 最近使用时间：空输入页"用过但没置顶"的那一档按它倒序排。
+                        // 必须落在原始项上（副本不会进配置），一次执行只写一次，不额外触发写盘——
+                        // 下面的 MarkDirty 会把 Freq 与 LastUsedAt 一起合并保存。
+                        original.LastUsedAt = DateTimeOffset.Now.ToUnixTimeSeconds();
                     }
                     App.Config.MarkDirty();
                     HideWindow();
