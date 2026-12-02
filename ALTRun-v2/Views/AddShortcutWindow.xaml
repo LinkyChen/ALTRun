@@ -13,7 +13,10 @@
         Background="{DynamicResource WindowBg}"
         Foreground="{DynamicResource TextPrimary}"
         FontSize="14"
-        FontFamily="Segoe UI, Microsoft YaHei UI, sans-serif">
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
 
     <Window.Resources>
         <!-- 初始值；ThemeManager.ApplyTheme 会在窗口加载时覆盖为当前主题配色 -->

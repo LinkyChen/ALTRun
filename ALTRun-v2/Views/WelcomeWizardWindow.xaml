@@ -11,15 +11,44 @@
         AllowsTransparency="True"
         Background="Transparent"
         MouseLeftButtonDown="Window_MouseLeftButtonDown"
-        FontFamily="Segoe UI, Microsoft YaHei UI, sans-serif">
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
 
-    <Border Background="#1C1C22"
-            BorderBrush="#40FFFFFF"
+    <!--
+        配色改为跟随当前主题（原先固化珍珠晨曦，深色主题下弹出一个纯白窗口很突兀）。
+
+        做法：Window.Resources 里先放一套浅色默认值（键名与 ThemeManager.ApplyTheme 完全一致），
+        再由构造函数调用 ThemeManager.ApplyTheme(this, 当前主题) 覆盖。
+        这样即使 ApplyTheme 因故失败，窗口仍是可读的浅色版，不会出现"未上色的透明窗"。
+
+        注意：本窗口是 AllowsTransparency=True 的分层窗口，DWM 圆角与阴影由自身 Border 模拟，
+        不依赖主题资源是否会合并到 Application.Resources —— ApplyTheme 直接写本窗口的 Resources，
+        DynamicResource 就近解析，时序上不依赖主窗口。
+    -->
+    <Window.Resources>
+        <!-- 浅色兜底值（主题应用后会被覆盖） -->
+        <SolidColorBrush x:Key="BgBrush"          Color="#FAFAFD"/>
+        <SolidColorBrush x:Key="CardBgBrush"      Color="#F0F2F6"/>
+        <SolidColorBrush x:Key="BorderBrush"      Color="#400284C7"/>
+        <SolidColorBrush x:Key="AccentBrush"      Color="#0284C7"/>
+        <SolidColorBrush x:Key="AccentHoverBrush" Color="#0369A1"/>
+        <SolidColorBrush x:Key="AccentTextBrush"  Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="TextBrush"        Color="#0F172A"/>
+        <SolidColorBrush x:Key="TextMutedBrush"   Color="#64748B"/>
+        <SolidColorBrush x:Key="HoverBgBrush"     Color="#0F0284C7"/>
+        <SolidColorBrush x:Key="InputBg"          Color="#FFFFFF"/>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource BgBrush}"
+            BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="1"
             CornerRadius="12"
             Padding="32,28">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="30" Color="#000000" Opacity="0.6" Direction="270" ShadowDepth="6"/>
+            <!-- 投影保持中性深色：浅主题下接近系统阴影，深主题下不可见但不会发脏 -->
+            <DropShadowEffect BlurRadius="28" Color="#0F172A" Opacity="0.16" Direction="270" ShadowDepth="6"/>
         </Border.Effect>
 
         <Grid>
@@ -33,29 +62,29 @@
             <StackPanel Grid.Row="0" Margin="0,0,0,20">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="🚀" FontSize="28" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="{x:Static svc:AppStrings.WizardHeader}" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                    <TextBlock Text="{x:Static svc:AppStrings.WizardHeader}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
-                <TextBlock Text="{x:Static svc:AppStrings.WizardSlogan}" FontSize="13" Foreground="#94A3B8" Margin="40,4,0,0"/>
+                <TextBlock Text="{x:Static svc:AppStrings.WizardSlogan}" FontSize="13" Foreground="{DynamicResource TextMutedBrush}" Margin="40,4,0,0"/>
             </StackPanel>
 
             <!-- 2. 说明卡片 -->
             <Border Grid.Row="1"
-                    Background="#24242C"
-                    BorderBrush="#25FFFFFF"
+                    Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="20,16"
                     Margin="0,0,0,24">
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="💡 首次运行初始化设置" FontSize="15" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,10"/>
+                    <TextBlock Text="💡 首次运行初始化设置" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,10"/>
                     <TextBlock Text="{x:Static svc:AppStrings.WizardIntro}"
-                               FontSize="13" Foreground="#E2E8F0" TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,12"/>
+                               FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,12"/>
 
-                    <Border Background="#1A1A20" CornerRadius="6" Padding="12,10">
+                    <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
                         <StackPanel>
-                            <TextBlock Text="{x:Static svc:AppStrings.WizardFeatureFiltering}" FontSize="12" Foreground="#10B981" Margin="0,0,0,4"/>
-                            <TextBlock Text="{x:Static svc:AppStrings.WizardFeatureLightweight}" FontSize="12" Foreground="#10B981" Margin="0,0,0,4"/>
-                            <TextBlock Text="{x:Static svc:AppStrings.WizardFeatureManageable}" FontSize="12" Foreground="#10B981"/>
+                            <TextBlock Text="{x:Static svc:AppStrings.WizardFeatureFiltering}" FontSize="12" Foreground="{DynamicResource AccentHoverBrush}" Margin="0,0,0,4"/>
+                            <TextBlock Text="{x:Static svc:AppStrings.WizardFeatureLightweight}" FontSize="12" Foreground="{DynamicResource AccentHoverBrush}" Margin="0,0,0,4"/>
+                            <TextBlock Text="{x:Static svc:AppStrings.WizardFeatureManageable}" FontSize="12" Foreground="{DynamicResource AccentHoverBrush}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -65,7 +94,7 @@
             <StackPanel Grid.Row="2">
                 <!-- 加载中动画提示 (默认隐藏) -->
                 <StackPanel x:Name="PnlScanning" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12" Visibility="Collapsed">
-                    <TextBlock Text="{x:Static svc:AppStrings.WizardScanning}" FontSize="14" Foreground="#38BDF8"/>
+                    <TextBlock Text="{x:Static svc:AppStrings.WizardScanning}" FontSize="14" Foreground="{DynamicResource AccentBrush}"/>
                 </StackPanel>
 
                 <Grid x:Name="PnlButtons">
@@ -79,8 +108,8 @@
                     <Button x:Name="BtnAutoImport"
                             Grid.Column="0"
                             Height="42"
-                            Background="#38BDF8"
-                            Foreground="#000000"
+                            Background="{DynamicResource AccentBrush}"
+                            Foreground="{DynamicResource AccentTextBrush}"
                             BorderThickness="0"
                             FontSize="14"
                             FontWeight="Bold"
@@ -88,9 +117,14 @@
                             Click="BtnAutoImport_Click">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}" CornerRadius="6">
-                                    <TextBlock Text="{x:Static svc:AppStrings.WizardAutoImportButton}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold"/>
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                                    <TextBlock Text="{x:Static svc:AppStrings.WizardAutoImportButton}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{TemplateBinding Foreground}"/>
                                 </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
                             </ControlTemplate>
                         </Button.Template>
                     </Button>
@@ -101,9 +135,9 @@
                             Height="42"
                             Padding="16,0"
                             Margin="10,0,0,0"
-                            Background="#2E2E38"
-                            Foreground="#FFFFFF"
-                            BorderBrush="#40FFFFFF"
+                            Background="{DynamicResource InputBg}"
+                            Foreground="{DynamicResource TextBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="1"
                             FontSize="13"
                             FontWeight="SemiBold"
@@ -111,9 +145,14 @@
                             Click="BtnCustomSelect_Click">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                    <TextBlock Text="📋 挑选导入..." HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                    <TextBlock Text="📋 挑选导入..." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
                                 </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBgBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
                             </ControlTemplate>
                         </Button.Template>
                     </Button>
@@ -125,16 +164,22 @@
                             Padding="14,0"
                             Margin="10,0,0,0"
                             Background="Transparent"
-                            Foreground="#94A3B8"
+                            Foreground="{DynamicResource TextMutedBrush}"
                             BorderThickness="0"
                             FontSize="13"
                             Cursor="Hand"
                             Click="BtnSkip_Click">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                    <TextBlock Text="{x:Static svc:AppStrings.WizardSkipButton}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                    <TextBlock Text="{x:Static svc:AppStrings.WizardSkipButton}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
                                 </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBgBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentHoverBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
                             </ControlTemplate>
                         </Button.Template>
                     </Button>

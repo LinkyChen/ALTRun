@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using ALTRun.Models;
 using ALTRun.Services;
 using Microsoft.Win32;
@@ -40,6 +41,11 @@ namespace ALTRun.Views
 
             Loaded += (_, _) =>
             {
+                // "发送到 ALTRun"路径上主界面全程不显示，本进程此时没有前台权限，
+                // 光靠 ShowDialog 可能只把窗口画在上层、键盘焦点仍留在资源管理器里，
+                // 用户打字会打空。这里显式抢一次前台（已在最前时是一次空调用，零成本）。
+                SystemController.ForceForeground(new WindowInteropHelper(this).Handle);
+
                 TxtShortCut.Focus();
                 TxtShortCut.SelectAll();
             };

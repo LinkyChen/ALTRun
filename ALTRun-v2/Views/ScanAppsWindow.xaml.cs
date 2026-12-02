@@ -17,6 +17,14 @@ namespace ALTRun.Views
         private List<ScannedAppItem> _allScannedItems = new();
         private ICollectionView? _collectionView;
 
+        // 筛选防抖：与 ManageWindow 的 120ms 口径保持一致。
+        // 原实现在 TextChanged 里直接 Refresh()，每个字符都重建整个 DataGrid 的行容器；
+        // 扫描结果动辄上百行，连打几个字符就能明显看到列表闪烁与输入迟滞。
+        private readonly System.Windows.Threading.DispatcherTimer _filterDebounceTimer = new()
+        {
+            Interval = TimeSpan.FromMilliseconds(120)
+        };
+
         public int ImportedCount { get; private set; } = 0;
 
         public ScanAppsWindow()
@@ -24,6 +32,12 @@ namespace ALTRun.Views
             InitializeComponent();
             WindowHelper.FitToWorkArea(this);
             ApplyCurrentThemeColors();
+            _filterDebounceTimer.Tick += (s, e) =>
+            {
+                _filterDebounceTimer.Stop();
+                _collectionView?.Refresh();
+                UpdateStatusText();
+            };
             Loaded += async (s, e) => await StartScanAsync();
         }
 
@@ -91,8 +105,9 @@ namespace ALTRun.Views
 
         private void TxtFilter_TextChanged(object sender, TextChangedEventArgs e)
         {
-            _collectionView?.Refresh();
-            UpdateStatusText();
+            // 防抖：连续输入只在停顿后刷新一次（与 ManageWindow 一致）
+            _filterDebounceTimer.Stop();
+            _filterDebounceTimer.Start();
         }
 
         private void BtnSelectAll_Click(object sender, RoutedEventArgs e)
@@ -206,6 +221,13 @@ namespace ALTRun.Views
             {
                 Close();
             }
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            // 窗口关闭后防抖计时器再跑一次只会白白拖着一个不可见的窗口引用
+            _filterDebounceTimer.Stop();
+            base.OnClosed(e);
         }
     }
 }

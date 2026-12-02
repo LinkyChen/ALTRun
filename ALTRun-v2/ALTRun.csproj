@@ -8,13 +8,13 @@
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>ALTRun.ico</ApplicationIcon>
-    <Version>2.0.8</Version>
-    <AssemblyVersion>2.0.8.0</AssemblyVersion>
-    <FileVersion>2.0.8.0</FileVersion>
+    <Version>2.0.8.9</Version>
+    <AssemblyVersion>2.0.8.9</AssemblyVersion>
+    <FileVersion>2.0.8.9</FileVersion>
     <Title>ALTRun</Title>
     <Product>ALTRun Modern Quick Launcher</Product>
     <Description>Modern, Blazing Fast Quick Launcher for Windows 10 &amp; 11</Description>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- 全工程无 unsafe 代码，无需开启（开启只会放宽编译期安全约束，且让审查者误以为存在指针操作） -->
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>false</SelfContained>
     <!-- GC/编译配置：ServerGC 与 RetainVM 保持关闭以省内存；

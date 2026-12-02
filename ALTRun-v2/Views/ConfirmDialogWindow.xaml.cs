@@ -12,7 +12,7 @@ namespace ALTRun.Views
     /// </summary>
     public partial class ConfirmDialogWindow : Window
     {
-        private ConfirmDialogWindow(Window owner, string title, string message,
+        private ConfirmDialogWindow(Window? owner, string title, string message,
             string primaryText, string secondaryText, bool focusSecondary,
             bool swapButtonColors = false)
         {
@@ -35,9 +35,13 @@ namespace ALTRun.Views
                 BtnSecondary.Style = primaryStyle;
             }
 
-            Owner = owner;
+            // 只在宿主确实可见时挂 Owner：Owner 若停在屏幕外（预热后主界面留在 -30000）
+            // 或被隐藏，"发送到 ALTRun"的提示窗会跟着算错显示器、甚至被 Windows 连带隐藏。
+            // 无 Owner 时本窗 Topmost=true 且 ShowInTaskbar=false，行为一致。
+            if (owner != null && owner.IsVisible) Owner = owner;
 
-            // 跟随宿主显示器居中（收编到 WindowHelper.CenterInWorkArea，三个对话框共用）
+            // 跟随宿主显示器居中（收编到 WindowHelper.CenterInWorkArea，三个对话框共用）；
+            // 无可用宿主时回退到鼠标所在显示器
             WindowHelper.CenterInWorkArea(this, owner, minMaxHeight: 240);
 
             if (focusSecondary && !single)
@@ -76,11 +80,14 @@ namespace ALTRun.Views
         /// <summary>
         /// 弹出确认窗。返回 true=点击左侧主按钮，false=点击右侧次按钮 / Esc / 关闭。
         /// </summary>
-        public static bool Confirm(Window owner, string title, string message,
+        /// <param name="owner">
+        /// 宿主窗口，可为 null：无可见宿主时（"发送到 ALTRun"直接弹窗、主界面不显示）
+        /// 不挂 Owner，按鼠标所在显示器居中。
+        /// </param>
+        public static bool Confirm(Window? owner, string title, string message,
             string primaryText, string secondaryText, bool focusSecondary,
             bool swapButtonColors = false)
         {
-            if (owner == null) return false;
             var dlg = new ConfirmDialogWindow(owner, title, message, primaryText, secondaryText,
                 focusSecondary, swapButtonColors);
             return dlg.ShowDialog() == true;

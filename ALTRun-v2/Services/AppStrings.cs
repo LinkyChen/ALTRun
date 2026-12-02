@@ -1,4 +1,4 @@
-namespace ALTRun.Services
+﻿namespace ALTRun.Services
 {
     /// <summary>
     /// 集中管理用户可见的 UI 文本（菜单标题、MessageBox 标题/正文、按钮、状态提示等）。
@@ -159,6 +159,8 @@ namespace ALTRun.Services
         public const string HintTabComplete = "Tab 补全";
         public const string HintContextMenuDir = "Ctrl+D 打开所在目录";
         public const string HintEscHide = "Esc 一次清空 二次隐藏";
+        /// <summary>搜索无结果时的居中提示（主界面列表区域）。</summary>
+        public const string SearchEmptyHint = "没有匹配的快捷项\n试试拼音、关键词 / > 命令 / = 算式";
 
         // ── 欢迎向导（WelcomeWizardWindow）─────────────────────
         public static readonly string WizardHeader =

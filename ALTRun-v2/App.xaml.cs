@@ -93,6 +93,14 @@ namespace ALTRun
                         }
                         if (EventWaitHandle.TryOpenExisting(WakeupEventName, out var existingEvent))
                         {
+                            // 把「设置前台窗口」的权限让渡给正在运行的实例：它是随后弹窗的一方，
+                            // 却没有这个权限。不让渡的话，"发送到"的添加对话框只画在最上层、
+                            // 键盘焦点仍留在资源管理器里，用户打字会打空。
+                            // 让渡失败只在"本进程自己也不是前台"时发生（如被脚本拉起），
+                            // 此时主实例会退回注入空按键那一级，行为与旧版一致。
+                            bool granted = SystemController.AllowAnyProcessSetForeground();
+                            AppLog.Write($"[SendTo] 前台权限让渡: {(granted ? "成功" : "失败（主实例将走兜底）")}");
+
                             existingEvent.Set();
                             existingEvent.Dispose();
                         }
@@ -123,17 +131,23 @@ namespace ALTRun
                     {
                         Current?.Dispatcher?.InvokeAsync(() =>
                         {
-                            if (Current.MainWindow is MainWindow mainWin)
-                            {
-                                mainWin.ShowAndActivate();
+                            if (Current.MainWindow is not MainWindow mainWin) return;
 
-                                // 处理"发送到 ALTRun"信箱里的文件路径
-                                var files = FileSendMailbox.TakeAll();
-                                if (files.Count > 0)
-                                {
-                                    mainWin.AddFilesAsShortcuts(files, confirmReplace: true);
-                                }
+                            // 先取信箱：带文件说明是"发送到 ALTRun"，此时要的是添加快捷方式的
+                            // 对话框，不是搜索框。
+                            var files = FileSendMailbox.TakeAll();
+
+                            if (files.Count > 0)
+                            {
+                                // 原实现先 ShowAndActivate() 再添加，于是主界面会「弹出→
+                                // （添加对话框抢到焦点后按 HideWhenLostFocus 自动隐藏）→消失」，
+                                // 用户看到的是一次无意义的闪屏。这里直接开对话框，主界面全程不显示。
+                                MemoryTrimmer.CancelTrim();
+                                mainWin.AddFilesAsShortcuts(files, confirmReplace: true);
+                                return;
                             }
+
+                            mainWin.ShowAndActivate();
                         });
                     }
                 }, null, -1, false);
@@ -178,6 +192,15 @@ namespace ALTRun
                 var wizard = new WelcomeWizardWindow();
                 wizard.ShowDialog();
             }
+
+            // 启动预热：把 WPF 首次渲染管线的一次性开销（冷态实测 464~479ms）提前在后台付掉，
+            // 让「重启后第一次按热键」也是热态速度（Show 576ms → 2.4ms）。
+            // 放在 ApplicationIdle：开机自启时系统正被一堆启动项抢资源，空闲优先级会自动排队等风头过去，
+            // 既不拖慢开机观感，又能在用户真正按热键之前完成。
+            // 首次运行需等向导关闭后再预热，避免和向导抢 CPU 让首屏发卡。
+            mainWindow.Dispatcher.BeginInvoke(
+                new Action(mainWindow.Prewarm),
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle);
 
             // 冷启动时"发送到 ALTRun"带来的文件：等主窗口 Loaded 后再添加，
             // 避免窗口句柄未就绪时弹确认框出问题。

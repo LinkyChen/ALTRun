@@ -10,10 +10,13 @@
         WindowStartupLocation="Manual"
         WindowStyle="None"
         ResizeMode="CanResize"
-        Background="Transparent"
+        Background="{DynamicResource BgBrush}"
         Topmost="True"
         ShowInTaskbar="False"
-        FontFamily="Segoe UI, Microsoft YaHei UI, sans-serif"
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
         PreviewKeyDown="Window_PreviewKeyDown"
         PreviewMouseWheel="Window_PreviewMouseWheel"
         MouseLeftButtonDown="Window_MouseLeftButtonDown"
@@ -41,21 +44,25 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
+                        <!-- 常驻 1px 透明边框：选中时只换 BorderBrush，避免内容区被压缩导致文字左右跳动 -->
                         <Border x:Name="ItemBorder"
                                 Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent"
+                                BorderThickness="1"
                                 CornerRadius="8"
                                 Padding="12,9"
                                 SnapsToDevicePixels="True">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <!-- 悬停必须先于选中声明：WPF 中后声明的 Trigger 覆盖先声明的，
+                                 若把 IsSelected 放前面，鼠标划过选中行会把高亮顶掉，看起来像"选中丢了" -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource HoverBgBrush}"/>
+                            </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource HighlightBgBrush}"/>
                                 <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                <Setter TargetName="ItemBorder" Property="BorderThickness" Value="1"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource HoverBgBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -107,7 +114,14 @@
             Background="{DynamicResource BgBrush}"
             BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="1"
+            RenderTransformOrigin="0.5,0.5"
             SnapsToDevicePixels="True">
+        <Border.RenderTransform>
+            <!-- 仅供呼出动画使用：ScaleX/ScaleY 由代码在 ShowAndActivate 中做 0.96→1 的短动画。
+                 这里不给 ScaleTransform 起 x:Name，改由代码从 RenderTransform 取回引用，
+                 避免依赖「Freezable 具名」这一容易踩坑的编译期行为。 -->
+            <ScaleTransform ScaleX="1" ScaleY="1"/>
+        </Border.RenderTransform>
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/> <!-- 搜索栏 -->
@@ -209,7 +223,11 @@
                        Margin="0"
                        Opacity="0.4"/>
 
-            <!-- 3. 搜索结果列表 -->
+            <!-- 刻意保持 CanContentScroll=False（像素滚动、关闭 UI 虚拟化）：
+                 候选固定只有 10 项，虚拟化省不到内存；而 VirtualizingStackPanel 在窗口
+                 Hidden 期间没有视口，会把 SelectedIndex 更积极地重置为 -1，
+                 正是 ShowAndActivate 里注释反复强调的那个「呼出后选中项丢失」问题的成因。
+                 将来若把候选数放大到 50+ 再考虑打开虚拟化，并同步回归选中逻辑。 -->
             <ListBox x:Name="ResultListBox"
                      Grid.Row="2"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -227,7 +245,9 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/> <!-- 数字序号 -->
-                                <ColumnDefinition Width="Auto"/> <!-- 快捷键胶囊 -->
+                                <!-- 给胶囊列一个最小宽度：各条目的快捷词长短不一，
+                                     若纯 Auto，名称列会随胶囊宽度左右参差，扫视时显得零散 -->
+                                <ColumnDefinition Width="Auto" MinWidth="112"/> <!-- 快捷键胶囊 -->
                                 <ColumnDefinition Width="*"/>    <!-- 名称与目标 -->
                                 <ColumnDefinition Width="Auto"/> <!-- 频次角标 -->
                             </Grid.ColumnDefinitions>
@@ -290,6 +310,20 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+
+            <!-- 3.1 空结果提示：覆盖在列表区域中央，不参与命中也就不影响键盘操作 -->
+            <TextBlock x:Name="EmptyHintText"
+                       Grid.Row="2"
+                       Text="{x:Static svc:AppStrings.SearchEmptyHint}"
+                       FontSize="13"
+                       Foreground="{DynamicResource TextMutedBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       Margin="24,0"
+                       IsHitTestVisible="False"
+                       Visibility="Collapsed"/>
 
             <!-- 4. 底部现代操作提示栏 -->
             <Border Grid.Row="3"

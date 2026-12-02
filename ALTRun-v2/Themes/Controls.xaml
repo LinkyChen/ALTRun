@@ -110,6 +110,67 @@
             </Setter>
         </Style>
 
+        <!-- 全局单选框 RadioButton 模板：与上方 CheckBox 同一套视觉规格
+             （18px 控件 + 1.5px 描边 + 6px 悬停圆角底 + 8px 内容间距），
+             原先用的是系统原生样式，在已现代化的窗口中显得格格不入。 -->
+        <Style TargetType="{x:Type RadioButton}">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type RadioButton}">
+                        <Border x:Name="hoverRoot"
+                                Background="Transparent"
+                                CornerRadius="6"
+                                Padding="6,4"
+                                VerticalAlignment="Center">
+                            <Grid Background="Transparent" VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Grid Width="18" Height="18" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Ellipse x:Name="radBorder"
+                                             Fill="{DynamicResource InputBg}"
+                                             Stroke="{DynamicResource InputBorder}"
+                                             StrokeThickness="1.5"/>
+                                    <Ellipse x:Name="radDot"
+                                             Width="8" Height="8"
+                                             Fill="{DynamicResource AccentTextBrush}"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Center"
+                                             Opacity="0"/>
+                                </Grid>
+
+                                <ContentPresenter Grid.Column="1"
+                                                  Margin="8,0,0,0"
+                                                  VerticalAlignment="Center"
+                                                  HorizontalAlignment="Left"
+                                                  RecognizesAccessKey="True"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="hoverRoot" Property="Background" Value="{DynamicResource HoverBgBrush}"/>
+                                <Setter TargetName="radBorder" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="radBorder" Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="radBorder" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="radDot" Property="Opacity" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 全局下拉框项 ComboBoxItem 模板 (统一 6px 悬停与选中圆角背景) -->
         <Style TargetType="{x:Type ComboBoxItem}">
             <Setter Property="SnapsToDevicePixels" Value="True"/>
@@ -508,4 +569,51 @@
     <!-- 提示窗按钮：沿用全局强调 / 次按钮外观 -->
     <Style x:Key="TipButton" TargetType="{x:Type Button}" BasedOn="{StaticResource AccentBtn}"/>
     <Style x:Key="TipButtonSecondary" TargetType="{x:Type Button}" BasedOn="{StaticResource ModernBtn}"/>
+
+    <!-- 全局细滚动条：原先 8 个窗口全部沿用 Win32 原生灰色滚动条，
+         在 12 套自定义主题（尤其深色）下是唯一没被美化的控件，观感割裂。
+         这里统一为 4px 可见宽度的强调色胶囊（外层 8px 留出鼠标命中区），不设箭头按钮。 -->
+    <Style TargetType="{x:Type ScrollBar}">
+        <Setter Property="Width" Value="8"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ScrollBar}">
+                    <Grid Background="Transparent" SnapsToDevicePixels="True">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="{x:Type Thumb}">
+                                            <Border x:Name="Bar"
+                                                    Background="{DynamicResource AccentBrush}"
+                                                    Opacity="0.30"
+                                                    CornerRadius="3"
+                                                    Margin="2"/>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bar" Property="Opacity" Value="0.60"/>
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="Bar" Property="Opacity" Value="0.85"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Orientation" Value="Horizontal">
+                            <Setter Property="Width" Value="Auto"/>
+                            <Setter Property="Height" Value="8"/>
+                            <Setter TargetName="PART_Track" Property="Orientation" Value="Horizontal"/>
+                            <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

@@ -48,8 +48,9 @@
         <SolidColorBrush x:Key="BtnFg" Color="{StaticResource TextColor}"/>
         <SolidColorBrush x:Key="BtnBorder" Color="{StaticResource BorderColor}"/>
 
-        <!-- 现代通用字体规范 -->
-        <FontFamily x:Key="MainFont">Segoe UI, Microsoft YaHei UI, sans-serif</FontFamily>
+        <!-- 现代通用字体规范。注意：WPF 的 FontFamily 不接受 CSS 的 sans-serif 别名，
+             写进去只会被当成一个不存在的字体名而静默回退，徒增噪音，故移除。 -->
+        <FontFamily x:Key="MainFont">Segoe UI, Microsoft YaHei UI</FontFamily>
         <FontFamily x:Key="CodeFont">Consolas, Cascadia Code, monospace</FontFamily>
         </ResourceDictionary>
     </Application.Resources>

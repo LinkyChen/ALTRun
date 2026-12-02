@@ -11,7 +11,10 @@
         Background="{DynamicResource WindowBg}"
         Foreground="{DynamicResource TextPrimary}"
         FontSize="15"
-        FontFamily="Segoe UI, Microsoft YaHei UI, sans-serif">
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
 
     <Window.Resources>
         <SolidColorBrush x:Key="WindowBg" Color="#18181C"/>
@@ -105,15 +108,16 @@
                     <TextBlock Text="{x:Static svc:AppStrings.ScanScanning}" FontSize="16" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
                 </StackPanel>
 
-                <!-- 结果列表 DataGrid -->
+                <!-- 结果列表 DataGrid
+                     不画任何网格线：行分隔线会从复选框和软件名下面横穿过去，观感像"每行都被划了一道"。
+                     行与行靠 38px 固定行高 + 悬停/选中底色区分，不再依赖分隔线。 -->
                 <DataGrid x:Name="GridApps"
                           AutoGenerateColumns="False"
                           CanUserAddRows="False"
                           CanUserDeleteRows="False"
                           CanUserResizeColumns="True"
                           HeadersVisibility="Column"
-                          GridLinesVisibility="Horizontal"
-                          HorizontalGridLinesBrush="{DynamicResource BorderBrush}"
+                          GridLinesVisibility="None"
                           Background="Transparent"
                           Foreground="{DynamicResource TextPrimary}"
                           BorderThickness="0"

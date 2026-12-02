@@ -13,6 +13,26 @@ namespace ALTRun.Views
         public WelcomeWizardWindow()
         {
             InitializeComponent();
+            ApplyCurrentTheme();
+        }
+
+        /// <summary>
+        /// 跟随当前主题配色（原先固定为珍珠晨曦，用户切到深色主题后首次启动弹出一个纯白窗口）。
+        /// 直接把主题画刷写进本窗口的 Resources：DynamicResource 就近解析，
+        /// 不依赖主窗口 / Application.Resources 是否已经合并主题字典，时序上更安全。
+        /// 失败时保留 XAML 里的浅色兜底值，不会出现未上色的透明窗。
+        /// </summary>
+        private void ApplyCurrentTheme()
+        {
+            try
+            {
+                var theme = ThemeManager.GetTheme(App.Config.Settings.Theme, App.Config.Settings.DarkMode);
+                ThemeManager.ApplyTheme(this, theme);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write($"[ALTRun] 欢迎向导应用主题失败（回退浅色默认值）: {ex.Message}");
+            }
         }
 
         private void Window_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
