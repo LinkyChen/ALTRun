@@ -639,7 +639,14 @@
 
     <!-- 全局细滚动条：原先 8 个窗口全部沿用 Win32 原生灰色滚动条，
          在 12 套自定义主题（尤其深色）下是唯一没被美化的控件，观感割裂。
-         这里统一为 4px 可见宽度的强调色胶囊（外层 8px 留出鼠标命中区），不设箭头按钮。 -->
+         这里统一为 4px 可见宽度的强调色胶囊（外层 8px 留出鼠标命中区），不设箭头按钮。
+
+         滑块长度仍按"视口 / 总内容"比例伸缩（行数越多越短），但给一个下限：
+         列表几百上千条时按比例算出来只剩几像素，鼠标抓不住、也没法按住拖动。
+         下限取 36（略小于一行 48px 行高）：小列表里不至于显得突兀，
+         大列表里仍能明显看出"内容很多"而不至于退化成方块。
+         注意 Thumb 在 Track 内部由 Track 布局，MinHeight/MinWidth 由 Track 尊重，
+         不必也不能在 Track 上算比例——那样就变成固定长度了。 -->
     <Style TargetType="{x:Type ScrollBar}">
         <Setter Property="Width" Value="8"/>
         <Setter Property="Background" Value="Transparent"/>
@@ -649,14 +656,20 @@
                     <Grid Background="Transparent" SnapsToDevicePixels="True">
                         <Track x:Name="PART_Track" IsDirectionReversed="True">
                             <Track.Thumb>
-                                <Thumb>
+                                <!-- MinHeight 仅在纵向生效；横向轨道由下方 Trigger 换成 MinWidth -->
+                                <Thumb x:Name="PART_Thumb" MinHeight="36">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="{x:Type Thumb}">
-                                            <Border x:Name="Bar"
-                                                    Background="{DynamicResource AccentBrush}"
-                                                    Opacity="0.30"
-                                                    CornerRadius="3"
-                                                    Margin="2"/>
+                                            <!-- 外层 Grid 铺满 8px 宽且 Background 透明 → 整个 8px 都是可拖区域；
+                                                 内层 Margin=2 的 Border 才是看得见的 4px 胶囊。
+                                                 原先直接在 Border 上设 Margin，命中区只有 4px，细条很难拖住。 -->
+                                            <Grid Background="Transparent">
+                                                <Border x:Name="Bar"
+                                                        Background="{DynamicResource AccentBrush}"
+                                                        Opacity="0.30"
+                                                        CornerRadius="2"
+                                                        Margin="2"/>
+                                            </Grid>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
                                                     <Setter TargetName="Bar" Property="Opacity" Value="0.60"/>
@@ -677,6 +690,9 @@
                             <Setter Property="Height" Value="8"/>
                             <Setter TargetName="PART_Track" Property="Orientation" Value="Horizontal"/>
                             <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+                            <!-- 横向轨道只有 8px 高，MinHeight=36 会把滑块撑出轨道，必须清零 -->
+                            <Setter TargetName="PART_Thumb" Property="MinHeight" Value="0"/>
+                            <Setter TargetName="PART_Thumb" Property="MinWidth" Value="36"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
