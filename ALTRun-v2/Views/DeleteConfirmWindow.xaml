@@ -18,24 +18,9 @@
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType">
 
-    <Window.Resources>
-        <SolidColorBrush x:Key="WindowBg" Color="#18181C"/>
-        <SolidColorBrush x:Key="CardBg" Color="#222228"/>
-        <SolidColorBrush x:Key="BorderBrush" Color="#35FFFFFF"/>
-        <SolidColorBrush x:Key="InputBg" Color="#18181C"/>
-        <SolidColorBrush x:Key="InputBorder" Color="#40FFFFFF"/>
-        <SolidColorBrush x:Key="BtnBg" Color="#2A2A32"/>
-        <SolidColorBrush x:Key="BtnFg" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="BtnBorder" Color="#40FFFFFF"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="TextSecondary" Color="#E2E8F0"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#38BDF8"/>
-        <SolidColorBrush x:Key="AccentHoverBrush" Color="#7DD3FC"/>
-        <SolidColorBrush x:Key="AccentTextBrush" Color="#0B1220"/>
-
-        <!-- DangerBtn / SecondaryBtn 按钮样式已收编到 Themes/Controls.xaml（全局唯一定义），
-             此处按原键名解析到 App 级资源。 -->
-    </Window.Resources>
+    <!-- 配色不在此声明：原先 13 个同名硬编码画刷覆盖了主题，已整体清除。
+         颜色统一来自 ThemeManager 写入的 App 级资源。
+         DangerBtn / SecondaryBtn 按钮样式收编在 Themes/Controls.xaml（全局唯一定义）。 -->
 
     <Grid Margin="20">
         <Grid.RowDefinitions>

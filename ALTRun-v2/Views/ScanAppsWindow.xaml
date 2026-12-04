@@ -17,26 +17,9 @@
         TextOptions.TextRenderingMode="ClearType">
 
     <Window.Resources>
-        <SolidColorBrush x:Key="WindowBg" Color="#18181C"/>
-        <SolidColorBrush x:Key="CardBg" Color="#222228"/>
-        <SolidColorBrush x:Key="RowBg" Color="#202026"/>
-        <SolidColorBrush x:Key="RowAltBg" Color="#25252D"/>
-        <SolidColorBrush x:Key="RowHoverBg" Color="#2E3442"/>
-        <SolidColorBrush x:Key="RowSelectedBg" Color="#27374D"/>
-        <SolidColorBrush x:Key="HeaderBg" Color="#1A1A20"/>
-        <SolidColorBrush x:Key="BorderBrush" Color="#35FFFFFF"/>
-        <SolidColorBrush x:Key="InputBg" Color="#18181C"/>
-        <SolidColorBrush x:Key="InputBorder" Color="#40FFFFFF"/>
-        <SolidColorBrush x:Key="BtnBg" Color="#2A2A32"/>
-        <SolidColorBrush x:Key="BtnFg" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="BtnBorder" Color="#40FFFFFF"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="TextSecondary" Color="#E2E8F0"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#94A3B8"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#38BDF8"/>
-        <SolidColorBrush x:Key="BadgeBg" Color="#3038BDF8"/>
-
-        <!-- ModernBtn / AccentBtn 按钮样式已收编到 Themes/Controls.xaml（全局唯一定义） -->
+        <!-- 配色不再在本窗口声明：原先 18 个同名硬编码画刷（#18181C / #1A1A20 / #FFFFFF 一套）
+             优先级高于 Application.Resources，把主题盖住了，故整体清除。
+             所有颜色统一由 ThemeManager.ApplyTheme 写入 App 级资源，本窗口只做引用。 -->
 
         <!-- CheckBox 样式 -->
         <Style x:Key="ModernCheckBox" TargetType="CheckBox">
@@ -131,12 +114,14 @@
                           SelectionMode="Single"
                           SelectionUnit="FullRow"
                           BeginningEdit="GridApps_BeginningEdit">
+                    <!-- 表头与管理中心完全一致：只保留字号/内边距的窗口级微调，
+                         前景色与字重交给 ThemedDataGridColumnHeader（TextPrimary + Bold）。
+                         此处曾覆盖成 TextSecondary + SemiBold + 14px，比管理中心暗一档、小一号，
+                         在深色主题下就是"灰蒙蒙"的来源。 -->
                     <DataGrid.ColumnHeaderStyle>
                         <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ThemedDataGridColumnHeader}">
-                            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-                            <Setter Property="FontWeight" Value="SemiBold"/>
-                            <Setter Property="FontSize" Value="14"/>
-                            <Setter Property="Padding" Value="10,8"/>
+                            <Setter Property="FontSize" Value="15"/>
+                            <Setter Property="Padding" Value="16,12"/>
                         </Style>
                     </DataGrid.ColumnHeaderStyle>
                     <DataGrid.CellStyle>
@@ -148,7 +133,9 @@
 
                     <DataGrid.Columns>
                         <!-- 勾选导入列 -->
-                        <DataGridTemplateColumn Header="{x:Static svc:AppStrings.GridHeaderImport}" Width="60">
+                        <!-- 84 而不是 60：表头内边距统一到 16 后，两侧吃掉 32px，
+                             「导入」二字需约 30px，60 宽会截断；84 留出舒适余量 -->
+                        <DataGridTemplateColumn Header="{x:Static svc:AppStrings.GridHeaderImport}" Width="84">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
@@ -219,13 +206,15 @@
                         <DataGridTemplateColumn Header="{x:Static svc:AppStrings.GridHeaderStatus}" Width="90">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
+                                    <!-- 状态徽标改为主题键：新软件用语义绿（由主题按明暗调过对比度），
+                                         已存在用主题的弱化色，浅色/深色主题下都不会糊成一团 -->
                                     <Border CornerRadius="4" Padding="6,2" HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Border.Style>
                                             <Style TargetType="Border">
-                                                <Setter Property="Background" Value="#3010B981"/>
+                                                <Setter Property="Background" Value="{DynamicResource StatusNewBg}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsAlreadyExists}" Value="True">
-                                                        <Setter Property="Background" Value="#2564748B"/>
+                                                        <Setter Property="Background" Value="{DynamicResource BadgeBg}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -234,11 +223,11 @@
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Text" Value="新软件"/>
-                                                    <Setter Property="Foreground" Value="#10B981"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource StatusNewFg}"/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsAlreadyExists}" Value="True">
                                                             <Setter Property="Text" Value="已存在"/>
-                                                            <Setter Property="Foreground" Value="#94A3B8"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>

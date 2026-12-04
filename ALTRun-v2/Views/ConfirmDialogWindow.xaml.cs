@@ -7,14 +7,15 @@ namespace ALTRun.Views
 {
     /// <summary>
     /// 统一风格的二选一确认弹窗（深色圆角卡片 + 主题按钮），与主界面 DeleteConfirmWindow 同风格，
-    /// 取代管理中心的系统原生 MessageBox。左为主按钮（确定/是/确认合并），右为次按钮（否/取消）。
+    /// 取代系统原生 MessageBox。左为主按钮（确定/是/确认合并），右为次按钮（否/取消）。
     /// 结果通过 ShowDialog 返回：true=主按钮，false/null=次按钮。
+    /// 次按钮文案留空时退化为单按钮提示窗（OK 场景）；warning=true 时正文左侧显示警示图标。
     /// </summary>
     public partial class ConfirmDialogWindow : Window
     {
         private ConfirmDialogWindow(Window? owner, string title, string message,
             string primaryText, string secondaryText, bool focusSecondary,
-            bool swapButtonColors = false)
+            bool swapButtonColors = false, bool warning = false)
         {
             InitializeComponent();
 
@@ -25,6 +26,10 @@ namespace ALTRun.Views
             // 次按钮文案为空时隐藏，退化为单按钮提示窗（OK 场景）
             bool single = string.IsNullOrEmpty(secondaryText);
             BtnSecondary.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
+
+            // 警示语义（崩溃、关闭全部窗口、打开链接失败）：加一个主题色三角图标，
+            // 替代原先 MessageBoxImage.Warning 的图标语义。Collapsed 时不占位。
+            WarnIcon.Visibility = warning ? Visibility.Visible : Visibility.Collapsed;
 
             // 检查更新场景：左右按钮配色互换（左"是"灰底描边、右"否"主题强调色实底）。
             // 仅交换样式，不影响按钮文字、位置、聚焦与键盘/鼠标行为。
@@ -86,10 +91,10 @@ namespace ALTRun.Views
         /// </param>
         public static bool Confirm(Window? owner, string title, string message,
             string primaryText, string secondaryText, bool focusSecondary,
-            bool swapButtonColors = false)
+            bool swapButtonColors = false, bool warning = false)
         {
             var dlg = new ConfirmDialogWindow(owner, title, message, primaryText, secondaryText,
-                focusSecondary, swapButtonColors);
+                focusSecondary, swapButtonColors, warning);
             return dlg.ShowDialog() == true;
         }
 

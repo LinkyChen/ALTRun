@@ -36,6 +36,14 @@
         <SolidColorBrush x:Key="HoverBgBrush" Color="{StaticResource HoverBgColor}"/>
         <SolidColorBrush x:Key="HighlightBgBrush" Color="{StaticResource HighlightBgColor}"/>
 
+        <!-- 扫描导入窗口「状态」徽标语义绿（运行时由 ThemeManager 按明暗主题重算对比度） -->
+        <SolidColorBrush x:Key="StatusNewFg" Color="#FF34D399"/>
+        <SolidColorBrush x:Key="StatusNewBg" Color="#3010B981"/>
+
+        <!-- 警示语义色：崩溃/关闭全部窗口/打开链接失败等警示性弹窗的图标，
+             运行时按明暗主题重算（深色底用亮琥珀、浅色底用深琥珀） -->
+        <SolidColorBrush x:Key="WarningBrush" Color="#FFFBBF24"/>
+
         <!-- 窗口与子页面通用画刷映射 -->
         <SolidColorBrush x:Key="WindowBg" Color="{StaticResource BgColor}"/>
         <SolidColorBrush x:Key="CardBg" Color="{StaticResource CardBgColor}"/>

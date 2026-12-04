@@ -310,13 +310,18 @@ namespace ALTRun.Services
             // 二次确认：该指令绑定在单个快捷词（closeall）上，一次误按就会给所有窗口发 WM_CLOSE，
             // 未保存的文档会直接丢失，代价远高于一次确认的成本。
             // 注意这里故意不指定 Owner：主窗口设了"失焦自动隐藏"，Modal 子窗口会让它被隐藏、
-            // 进而把有 Owner 的对话框一起隐藏；无 Owner 的对话框不受影响。
-            if (System.Windows.MessageBox.Show(
-                    AppStrings.CloseAllConfirmMessage,
+            // 进而把有 Owner 的对话框一起隐藏；Confirm 在无宿主时按鼠标所在显示器居中。
+            // 语义对齐原先的系统 YesNo 弹窗：默认停在"否"（回车/Esc 都不关闭窗口），
+            // 并把强调色给到安全的"否"，避免手滑点到"是"。
+            if (!ALTRun.Views.ConfirmDialogWindow.Confirm(
+                    owner: null,
                     AppStrings.CloseAllConfirmTitle,
-                    System.Windows.MessageBoxButton.YesNo,
-                    System.Windows.MessageBoxImage.Warning,
-                    System.Windows.MessageBoxResult.No) != System.Windows.MessageBoxResult.Yes)
+                    AppStrings.CloseAllConfirmMessage,
+                    AppStrings.YesButton,
+                    AppStrings.NoButton,
+                    focusSecondary: true,
+                    swapButtonColors: true,
+                    warning: true))
             {
                 return;
             }

@@ -21,6 +21,10 @@ namespace ALTRun
         private static EventWaitHandle? _wakeEvent;
         private static RegisteredWaitHandle? _registeredWait;
 
+        // 崩溃提示窗正在显示：模态窗会跑嵌套消息循环，期间若再次抛异常，
+        // 只记录日志不再叠一层弹窗（否则可能无限套娃）。
+        private static bool _crashDialogShowing;
+
         public static ConfigManager Config { get; } = new();
 
         private void Application_Startup(object sender, StartupEventArgs e)
@@ -49,10 +53,45 @@ namespace ALTRun
                 }
 
                 AppLog.Write("UI 线程未处理异常", args.Exception);
-                System.Windows.MessageBox.Show(
-                    string.Format(AppStrings.CrashMessageFormat, args.Exception?.Message, args.Exception?.StackTrace),
-                    AppStrings.TipTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
                 args.Handled = true;
+
+                // 崩溃提示也走主题确认窗，避免深色主题下闪出一块系统白底框。
+                // 此时已处于异常路径，自绘窗可能因环境损坏而创建失败：
+                // 创建失败退回系统 MessageBox——用户正在崩溃，提示绝不能静默丢失。
+                string crashMessage = string.Format(AppStrings.CrashMessageFormat,
+                    args.Exception?.Message, args.Exception?.StackTrace);
+
+                if (_crashDialogShowing)
+                {
+                    AppLog.Warn("[ALTRun] 崩溃提示窗已在显示，本次异常仅记录");
+                    return;
+                }
+
+                try
+                {
+                    _crashDialogShowing = true;
+                    var crashOwner = Current?.MainWindow is Window win && win.IsVisible ? win : null;
+                    ConfirmDialogWindow.Confirm(crashOwner, AppStrings.TipTitle, crashMessage,
+                        AppStrings.OkButton, string.Empty, focusSecondary: false, warning: true);
+                }
+                catch (Exception dialogEx)
+                {
+                    AppLog.Warn($"[ALTRun] 崩溃提示改用主题弹窗失败，退回系统提示: {dialogEx.Message}");
+                    try
+                    {
+                        System.Windows.MessageBox.Show(crashMessage, AppStrings.TipTitle,
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                    catch (Exception fallbackEx)
+                    {
+                        // 连系统弹窗都起不来（会话已注销/桌面退出），只剩日志
+                        AppLog.Write("[ALTRun] 崩溃提示窗完全失败", fallbackEx);
+                    }
+                }
+                finally
+                {
+                    _crashDialogShowing = false;
+                }
             };
 
             // 检测是否为开机静默启动参数 (--silent 或 --autorun)，并分离"发送到"传进来的文件路径

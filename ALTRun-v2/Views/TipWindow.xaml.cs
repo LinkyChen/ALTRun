@@ -23,6 +23,18 @@ namespace ALTRun.Views
         {
             InitializeComponent();
 
+            // 与其它对话框一致：内容色与 DWM 标题栏都按当前主题着色。
+            // 本窗此前是唯一没有调 ApplyTheme 的窗口，深色主题下会留一条亮色标题栏。
+            try
+            {
+                ThemeManager.ApplyTheme(this, ThemeManager.GetTheme(
+                    App.Config.Settings.Theme, App.Config.Settings.DarkMode));
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write($"[TipWindow] 主题应用失败: {ex.Message}");
+            }
+
             MessageText.Text = message;
             Owner = owner;
 

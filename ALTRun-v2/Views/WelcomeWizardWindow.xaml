@@ -17,29 +17,14 @@
         TextOptions.TextRenderingMode="ClearType">
 
     <!--
-        配色改为跟随当前主题（原先固化珍珠晨曦，深色主题下弹出一个纯白窗口很突兀）。
+        配色跟随当前主题：本窗口是 AllowsTransparency=True 的分层窗口，不依赖系统窗口底色，
+        所以全部颜色都取自主题资源（BgBrush / CardBgBrush / TextBrush / AccentBrush …）。
 
-        做法：Window.Resources 里先放一套浅色默认值（键名与 ThemeManager.ApplyTheme 完全一致），
-        再由构造函数调用 ThemeManager.ApplyTheme(this, 当前主题) 覆盖。
-        这样即使 ApplyTheme 因故失败，窗口仍是可读的浅色版，不会出现"未上色的透明窗"。
-
-        注意：本窗口是 AllowsTransparency=True 的分层窗口，DWM 圆角与阴影由自身 Border 模拟，
-        不依赖主题资源是否会合并到 Application.Resources —— ApplyTheme 直接写本窗口的 Resources，
-        DynamicResource 就近解析，时序上不依赖主窗口。
+        原先这里还放了一套浅色"兜底值"，与主题键同名。虽然构造函数会调
+        ThemeManager.ApplyTheme 覆盖掉，但那等于每个窗口都自带一份影子配置——
+        一旦漏调或新增键，就会出现"某个弹窗不跟主题"的隐患，故一并清除。
+        颜色现在只有一个来源：ThemeManager 写入的 App 级资源。
     -->
-    <Window.Resources>
-        <!-- 浅色兜底值（主题应用后会被覆盖） -->
-        <SolidColorBrush x:Key="BgBrush"          Color="#FAFAFD"/>
-        <SolidColorBrush x:Key="CardBgBrush"      Color="#F0F2F6"/>
-        <SolidColorBrush x:Key="BorderBrush"      Color="#400284C7"/>
-        <SolidColorBrush x:Key="AccentBrush"      Color="#0284C7"/>
-        <SolidColorBrush x:Key="AccentHoverBrush" Color="#0369A1"/>
-        <SolidColorBrush x:Key="AccentTextBrush"  Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="TextBrush"        Color="#0F172A"/>
-        <SolidColorBrush x:Key="TextMutedBrush"   Color="#64748B"/>
-        <SolidColorBrush x:Key="HoverBgBrush"     Color="#0F0284C7"/>
-        <SolidColorBrush x:Key="InputBg"          Color="#FFFFFF"/>
-    </Window.Resources>
 
     <Border Background="{DynamicResource BgBrush}"
             BorderBrush="{DynamicResource BorderBrush}"

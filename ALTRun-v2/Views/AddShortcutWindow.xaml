@@ -19,24 +19,8 @@
         TextOptions.TextRenderingMode="ClearType">
 
     <Window.Resources>
-        <!-- 初始值；ThemeManager.ApplyTheme 会在窗口加载时覆盖为当前主题配色 -->
-        <SolidColorBrush x:Key="WindowBg" Color="#18181C"/>
-        <SolidColorBrush x:Key="CardBg" Color="#222228"/>
-        <SolidColorBrush x:Key="BorderBrush" Color="#35FFFFFF"/>
-        <SolidColorBrush x:Key="InputBg" Color="#18181C"/>
-        <SolidColorBrush x:Key="InputBorder" Color="#40FFFFFF"/>
-        <SolidColorBrush x:Key="BtnBg" Color="#2A2A32"/>
-        <SolidColorBrush x:Key="BtnFg" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="BtnBorder" Color="#40FFFFFF"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="TextSecondary" Color="#E2E8F0"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#38BDF8"/>
-        <SolidColorBrush x:Key="AccentHoverBrush" Color="#7DD3FC"/>
-        <SolidColorBrush x:Key="AccentTextBrush" Color="#0B1220"/>
-        <SolidColorBrush x:Key="HoverBgBrush" Color="#2E3442"/>
-        <SolidColorBrush x:Key="HighlightBgBrush" Color="#27374D"/>
-
-        <!-- ModernBtn / AccentBtn 按钮样式已收编到 Themes/Controls.xaml（全局唯一定义） -->
+        <!-- 配色不再在本窗口声明：原先 15 个同名硬编码画刷把主题盖住了，已整体清除。
+             颜色统一来自 ThemeManager 写入的 App 级资源，本窗口只做 DynamicResource 引用。 -->
 
         <Style x:Key="FieldLabel" TargetType="TextBlock">
             <Setter Property="Width" Value="66"/>

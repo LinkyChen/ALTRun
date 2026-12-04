@@ -19,20 +19,9 @@
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType">
 
-    <Window.Resources>
-        <SolidColorBrush x:Key="WindowBg" Color="#18181C"/>
-        <SolidColorBrush x:Key="CardBg" Color="#222228"/>
-        <SolidColorBrush x:Key="BorderBrush" Color="#35FFFFFF"/>
-        <SolidColorBrush x:Key="BtnBg" Color="#2A2A32"/>
-        <SolidColorBrush x:Key="BtnFg" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="BtnBorder" Color="#40FFFFFF"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="TextSecondary" Color="#E2E8F0"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#38BDF8"/>
-
-        <!-- PrimaryBtn / SecondaryBtn 按钮样式已收编到 Themes/Controls.xaml（全局唯一定义），
-             此处按原键名解析到 App 级资源。 -->
-    </Window.Resources>
+    <!-- 配色不在此声明：原先 9 个同名硬编码画刷覆盖了主题，已整体清除。
+         颜色统一来自 ThemeManager 写入的 App 级资源。
+         PrimaryBtn / SecondaryBtn 按钮样式收编在 Themes/Controls.xaml（全局唯一定义）。 -->
 
     <Grid Margin="20">
         <Grid.RowDefinitions>
@@ -47,15 +36,39 @@
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="16,14">
-            <ScrollViewer VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled"
-                          MaxHeight="420">
-                <TextBlock x:Name="TxtMessage"
-                           FontSize="14"
-                           Foreground="{DynamicResource TextPrimary}"
-                           TextWrapping="Wrap"
-                           LineHeight="22"/>
-            </ScrollViewer>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 警示图标（warning=true 时显示：崩溃提示、关闭全部窗口、打开链接失败）。
+                     三角填充色随主题走 WarningBrush；感叹号固定白色——与 DangerBtn 固定
+                     "红底白字"同理，它属于图形符号，不随明暗变化。 -->
+                <Grid x:Name="WarnIcon" Grid.Column="0"
+                      Width="20" Height="20" Margin="0,1,12,0"
+                      VerticalAlignment="Top" Visibility="Collapsed">
+                    <Path Fill="{DynamicResource WarningBrush}"
+                          Data="M10,1.4 L18.9,17.4 L1.1,17.4 Z"/>
+                    <Rectangle Width="2.2" Height="6.4" RadiusX="1.1" RadiusY="1.1"
+                               Fill="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Top"
+                               Margin="0,5.4,0,0"/>
+                    <Ellipse Width="2.2" Height="2.2" Fill="#FFFFFF"
+                             HorizontalAlignment="Center" VerticalAlignment="Top"
+                             Margin="0,13.2,0,0"/>
+                </Grid>
+
+                <ScrollViewer Grid.Column="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              MaxHeight="420">
+                    <TextBlock x:Name="TxtMessage"
+                               FontSize="14"
+                               Foreground="{DynamicResource TextPrimary}"
+                               TextWrapping="Wrap"
+                               LineHeight="22"/>
+                </ScrollViewer>
+            </Grid>
         </Border>
 
         <!-- 按钮：左主按钮（确定/是）、右次按钮（否/取消），右对齐 -->

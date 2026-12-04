@@ -234,6 +234,22 @@ namespace ALTRun.Services
             res["GridLine"] = theme.IsDark
                 ? new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF))
                 : new SolidColorBrush(Color.FromArgb(0x18, 0x00, 0x00, 0x00));
+
+            // 扫描导入窗口「状态」徽标的语义绿（新软件 = 绿，已存在 = 弱化色）。
+            // 语义色保留，但按下/上两档对比度取值：深色底用亮绿，浅色底用深绿，
+            // 否则浅色主题下亮绿小字会糊在白底上。
+            res["StatusNewFg"] = theme.IsDark
+                ? new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99))
+                : new SolidColorBrush(Color.FromRgb(0x05, 0x96, 0x69));
+            res["StatusNewBg"] = theme.IsDark
+                ? new SolidColorBrush(Color.FromArgb(0x30, 0x10, 0xB9, 0x81))
+                : new SolidColorBrush(Color.FromArgb(0x1F, 0x10, 0xB9, 0x81));
+
+            // 警示语义色（崩溃提示、关闭全部窗口等警示弹窗的图标）。
+            // 深色底用亮琥珀，浅色底用深琥珀：亮琥珀放在浅色卡片上会发白、看不清。
+            res["WarningBrush"] = theme.IsDark
+                ? new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24))
+                : new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
         }
 
         /// <summary>

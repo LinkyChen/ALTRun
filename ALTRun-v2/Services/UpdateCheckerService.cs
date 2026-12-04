@@ -4,8 +4,6 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
-using System.Windows;
-using WpfMessageBox = System.Windows.MessageBox;
 
 namespace ALTRun.Services
 {
@@ -120,27 +118,23 @@ namespace ALTRun.Services
             {
                 AppLog.Write($"打开链接失败: {url}", ex);
 
-                // 与其余提示统一走主题确认窗：优先用当前激活窗口作 Owner（无则回退主窗口）
+                // 与其余提示统一走主题确认窗。Owner 优先取当前激活窗口、其次主窗口；
+                // 两者都取不到时传 null——Confirm 会按鼠标所在显示器居中，不再退回系统白底弹窗。
                 try
                 {
                     var app = System.Windows.Application.Current;
-                    var owner = app?.Windows.OfType<System.Windows.Window>().FirstOrDefault(w => w.IsActive) ?? app?.MainWindow;
-                    if (owner != null)
-                    {
-                        ALTRun.Views.ConfirmDialogWindow.Confirm(owner, AppStrings.TipTitle,
-                            string.Format(AppStrings.OpenLinkFailedFormat, ex.Message, url),
-                            AppStrings.BtnGotIt, string.Empty, focusSecondary: false);
-                        return;
-                    }
+                    var owner = app?.Windows.OfType<System.Windows.Window>().FirstOrDefault(w => w.IsVisible && w.IsActive)
+                                ?? app?.MainWindow;
+                    ALTRun.Views.ConfirmDialogWindow.Confirm(owner, AppStrings.TipTitle,
+                        string.Format(AppStrings.OpenLinkFailedFormat, ex.Message, url),
+                        AppStrings.BtnGotIt, string.Empty, focusSecondary: false, warning: true);
                 }
-                catch (Exception fallbackEx)
+                catch (Exception uiEx)
                 {
-                    // 取不到宿主窗口时退回系统 MessageBox 兜底——用户已经点了"打开链接失败"，
-                    // 这是可感知的降级，按 Warn 记录，方便判断自绘弹窗体系哪里没拿到 Owner
-                    AppLog.Warn($"[ALTRun] 取不到宿主窗口，退回系统 MessageBox 提示打开链接失败: {fallbackEx.Message}");
+                    // 弹窗自身失败（例如界面线程已在关闭流程中）只记录，不再退回系统 MessageBox：
+                    // 那会在深色主题下闪出一块白底框，破坏统一的弹窗体系。
+                    AppLog.Warn($"[ALTRun] 打开链接失败的提示窗构建失败: {uiEx.Message}");
                 }
-
-                WpfMessageBox.Show(string.Format(AppStrings.OpenLinkFailedFormat, ex.Message, url), AppStrings.AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
     }

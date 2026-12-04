@@ -16,30 +16,10 @@
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType">
 
-    <Window.Resources>
-        <!-- 基础色彩画刷初始值 (默认深色模式) -->
-        <SolidColorBrush x:Key="WindowBg" Color="#18181C"/>
-        <SolidColorBrush x:Key="CardBg" Color="#222228"/>
-        <SolidColorBrush x:Key="RowBg" Color="#202026"/>
-        <SolidColorBrush x:Key="RowAltBg" Color="#25252D"/>
-        <SolidColorBrush x:Key="RowHoverBg" Color="#2E3442"/>
-        <SolidColorBrush x:Key="RowSelectedBg" Color="#27374D"/>
-        <SolidColorBrush x:Key="HeaderBg" Color="#1A1A20"/>
-        <SolidColorBrush x:Key="BorderBrush" Color="#35FFFFFF"/>
-        <SolidColorBrush x:Key="InputBg" Color="#18181C"/>
-        <SolidColorBrush x:Key="InputBorder" Color="#40FFFFFF"/>
-        <SolidColorBrush x:Key="BtnBg" Color="#2A2A32"/>
-        <SolidColorBrush x:Key="BtnFg" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="BtnBorder" Color="#40FFFFFF"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="TextSecondary" Color="#E2E8F0"/>
-        <SolidColorBrush x:Key="GridLine" Color="#20FFFFFF"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#38BDF8"/>
-        <SolidColorBrush x:Key="BadgeBg" Color="#3038BDF8"/>
-
-        <!-- ModernBtn / AccentBtn 按钮样式已收编到 Themes/Controls.xaml（全局唯一定义），
-             此处按原键名解析到 App 级资源，窗口不再保留复制体。 -->
-    </Window.Resources>
+    <!-- 本窗口不再自带配色。原先这里有一层 18 个同名硬编码画刷，优先级高于
+         Application.Resources，把主题色盖住了；现已整体清除，颜色一律由
+         ThemeManager.ApplyTheme 写入 App 级资源，窗口内只用 DynamicResource 引用。
+         ModernBtn / AccentBtn 按钮样式仍收编在 Themes/Controls.xaml（全局唯一定义）。 -->
 
     <Grid Margin="22">
         <Grid.RowDefinitions>
@@ -204,7 +184,7 @@
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Width="13" Height="13" CornerRadius="6.5" Margin="0,0,8,0" VerticalAlignment="Center" BorderThickness="1" BorderBrush="#40FFFFFF">
+                                    <Border Width="13" Height="13" CornerRadius="6.5" Margin="0,0,8,0" VerticalAlignment="Center" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}">
                                         <Border.Background>
                                             <SolidColorBrush Color="{Binding AccentColor}"/>
                                         </Border.Background>
