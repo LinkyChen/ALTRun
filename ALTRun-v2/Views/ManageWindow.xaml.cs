@@ -1070,7 +1070,7 @@ namespace ALTRun.Views
             var dialog = new WpfSaveFileDialog
             {
                 Filter = AppStrings.LegacyExportFilter,
-                FileName = "ShortCutList.txt",
+                FileName = string.Format(AppStrings.ExportDefaultFileNameFormat, DateTime.Now),
                 Title = AppStrings.ExportLegacyTitle
             };
 

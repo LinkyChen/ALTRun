@@ -29,7 +29,25 @@ namespace ALTRun.Services
             }
         }
 
-        public string Name { get; set; } = string.Empty;
+        private string _name = string.Empty;
+
+        /// <summary>
+        /// 软件名称。列表里双击可改名，所以必须走 INPC：自动属性改完不发通知，
+        /// DataGrid 退出编辑态后仍显示旧文本，看起来像"改了没生效"，
+        /// 而且导入时拿到的是新值、界面显示的是旧值，两边还会对不上。
+        /// </summary>
+        public string Name
+        {
+            get => _name;
+            set
+            {
+                if (_name != value)
+                {
+                    _name = value;
+                    OnPropertyChanged(nameof(Name));
+                }
+            }
+        }
 
         public string ShortCut
         {

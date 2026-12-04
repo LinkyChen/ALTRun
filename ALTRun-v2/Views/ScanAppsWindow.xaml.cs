@@ -125,6 +125,20 @@ namespace ALTRun.Views
             _filterDebounceTimer.Start();
         }
 
+        /// <summary>
+        /// 只允许编辑新软件的软件名称：已存在的条目改名后仍不会导入，
+        /// 改了反而让人误以为会覆盖原条目，因此直接禁止进入编辑态。
+        /// 快捷词不是 DataGrid 编辑态（列模板里常驻 TextBox），由 XAML 的
+        /// IsReadOnly 数据触发器拦截，两者必须成对，否则会出现"名称不可改但快捷词可改"。
+        /// </summary>
+        private void GridApps_BeginningEdit(object sender, DataGridBeginningEditEventArgs e)
+        {
+            if (e.Row.Item is ScannedAppItem item && item.IsAlreadyExists)
+            {
+                e.Cancel = true;
+            }
+        }
+
         private void BtnSelectAll_Click(object sender, RoutedEventArgs e)
         {
             foreach (var item in _allScannedItems)

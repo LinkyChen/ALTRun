@@ -240,6 +240,22 @@ namespace ALTRun.Views
         private static string NormalizeDropPath(string? path)
             => ConfigManager.NormalizeCommandLinePath(path);
 
+        /// <summary>
+        /// 判断拖入的文件是否为「快捷方式列表文件」，是则走导入而不是「把这个文件加为快捷方式」。
+        /// 必须容忍带日期后缀的名字：导出默认名已从 ShortCutList.txt 改为
+        /// ShortCutList-yyyy-MM-dd.txt，若仍按精确文件名匹配，把导出文件拖回来会被
+        /// 当成普通文件弹添加对话框，语义完全相反。
+        /// </summary>
+        private static bool LooksLikeShortcutListFile(string fileName)
+        {
+            if (fileName.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) return true;
+            if (!fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) return false;
+
+            string stem = Path.GetFileNameWithoutExtension(fileName);
+            return stem.Equals("ShortCutList", StringComparison.OrdinalIgnoreCase)
+                || stem.StartsWith("ShortCutList-", StringComparison.OrdinalIgnoreCase);
+        }
+
         private void Window_Drop(object sender, System.Windows.DragEventArgs e)
         {
             if (!e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)) return;
@@ -281,8 +297,7 @@ namespace ALTRun.Views
             foreach (var file in fileList)
             {
                 string fileName = Path.GetFileName(file);
-                if (fileName.Equals("ShortCutList.txt", StringComparison.OrdinalIgnoreCase) ||
-                    fileName.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
+                if (LooksLikeShortcutListFile(fileName))
                 {
                     var imported = App.Config.ImportFromLegacyFile(file)
                         .Where(item => usedPaths.Add(NormalizeDropPath(item.CommandLine)))

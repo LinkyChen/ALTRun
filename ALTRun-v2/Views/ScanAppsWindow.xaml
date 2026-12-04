@@ -109,8 +109,10 @@
                 </StackPanel>
 
                 <!-- 结果列表 DataGrid
-                     不画任何网格线：行分隔线会从复选框和软件名下面横穿过去，观感像"每行都被划了一道"。
-                     行与行靠 38px 固定行高 + 悬停/选中底色区分，不再依赖分隔线。 -->
+                     行/单元格/表头样式与管理中心列表共用 Themes/Controls.xaml 里的同一套：
+                     行分隔线由整行 Border 的下边框绘制（连续 1px，不再断断续续），
+                     选中行为底色 + 左侧 4px 强调条。GridLinesVisibility 保持 None，
+                     否则系统会额外逐单元格画一遍线，与行边框叠加成双线。 -->
                 <DataGrid x:Name="GridApps"
                           AutoGenerateColumns="False"
                           CanUserAddRows="False"
@@ -121,50 +123,28 @@
                           Background="Transparent"
                           Foreground="{DynamicResource TextPrimary}"
                           BorderThickness="0"
-                          RowHeight="38"
+                          FontSize="15"
+                          RowHeight="48"
+                          RowBackground="{DynamicResource RowBg}"
+                          AlternatingRowBackground="{DynamicResource RowAltBg}"
+                          RowStyle="{StaticResource ThemedDataGridRow}"
                           SelectionMode="Single"
-                          SelectionUnit="FullRow">
-                    <DataGrid.Resources>
-                        <Style TargetType="DataGridColumnHeader">
-                            <Setter Property="Background" Value="{DynamicResource HeaderBg}"/>
+                          SelectionUnit="FullRow"
+                          BeginningEdit="GridApps_BeginningEdit">
+                    <DataGrid.ColumnHeaderStyle>
+                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ThemedDataGridColumnHeader}">
                             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                             <Setter Property="FontWeight" Value="SemiBold"/>
                             <Setter Property="FontSize" Value="14"/>
                             <Setter Property="Padding" Value="10,8"/>
-                            <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
                         </Style>
-                        <Style TargetType="DataGridRow">
-                            <Setter Property="Background" Value="{DynamicResource RowBg}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-                            <Style.Triggers>
-                                <Trigger Property="ItemsControl.AlternationIndex" Value="1">
-                                    <Setter Property="Background" Value="{DynamicResource RowAltBg}"/>
-                                </Trigger>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource RowHoverBg}"/>
-                                </Trigger>
-                                <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource RowSelectedBg}"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                        <Style TargetType="DataGridCell">
+                    </DataGrid.ColumnHeaderStyle>
+                    <DataGrid.CellStyle>
+                        <Style TargetType="DataGridCell" BasedOn="{StaticResource ThemedDataGridCell}">
                             <Setter Property="Padding" Value="10,0"/>
-                            <Setter Property="BorderThickness" Value="0"/>
                             <Setter Property="VerticalAlignment" Value="Center"/>
-                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="DataGridCell">
-                                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
-                                            <ContentPresenter VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
                         </Style>
-                    </DataGrid.Resources>
+                    </DataGrid.CellStyle>
 
                     <DataGrid.Columns>
                         <!-- 勾选导入列 -->
@@ -183,7 +163,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <!-- 快捷词编辑列 -->
+                        <!-- 快捷词编辑列：新软件可改；已存在的条目置为只读并弱化显示 -->
                         <DataGridTemplateColumn Header="{x:Static svc:AppStrings.GridHeaderShortKey}" Width="130">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -191,20 +171,42 @@
                                              FontSize="13"
                                              FontWeight="Bold"
                                              FontFamily="Consolas, Cascadia Code, monospace"
-                                             Foreground="{DynamicResource AccentBrush}"
-                                             Background="{DynamicResource InputBg}"
-                                             BorderBrush="{DynamicResource BorderBrush}"
                                              BorderThickness="1"
                                              Padding="6,3"
-                                             VerticalAlignment="Center"/>
+                                             VerticalAlignment="Center">
+                                        <!-- 颜色必须写在 Style 里：本地属性优先级高于 Style 触发器，
+                                             若写在外层标签上，下面对 IsAlreadyExists 的弱化设置会被顶掉 -->
+                                        <TextBox.Style>
+                                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                <Setter Property="Background" Value="{DynamicResource InputBg}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                                                <Style.Triggers>
+                                                    <!-- 已存在的条目不允许改快捷词（软件名同样禁止编辑，
+                                                         见 GridApps_BeginningEdit） -->
+                                                    <DataTrigger Binding="{Binding IsAlreadyExists}" Value="True">
+                                                        <Setter Property="IsReadOnly" Value="True"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                                        <Setter Property="Background" Value="Transparent"/>
+                                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                                        <Setter Property="Cursor" Value="Arrow"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBox.Style>
+                                    </TextBox>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <!-- 软件名称列 (自适应比例宽度，支持窗口拉大与悬浮提示) -->
+                        <!-- 软件名称列 (自适应比例宽度，双击可改名，已存在的条目禁止编辑) -->
                         <DataGridTextColumn Header="{x:Static svc:AppStrings.GridHeaderAppName}" Binding="{Binding Name}" Width="2*" MinWidth="180" IsReadOnly="False">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
+                                    <!-- 必须显式指定前景色：单元格样式被模板覆盖后，选中时
+                                         系统会把 DataGridCell.Foreground 改成高亮白，
+                                         未显式设色的列（原先正是名称列）就会由白变灰、对比度骤降 -->
+                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="VerticalAlignment" Value="Center"/>
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>

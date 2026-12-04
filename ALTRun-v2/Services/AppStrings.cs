@@ -109,6 +109,13 @@ namespace ALTRun.Services
         public const string SelectFolderTitle = "选择要快速打开的文件夹目录";
         public const string SelectLegacyTitle = "选择原版 ShortCutList.txt / FavoriteList.txt / INI 文件";
         public const string ExportLegacyTitle = "导出为原版 ShortCutList.txt";
+
+        /// <summary>
+        /// 导出列表对话框的默认文件名（含当天日期）。带日期是为了让不同天的导出
+        /// 各自落到不同文件上，不会一不留神把上一次的备份覆盖掉；
+        /// 同一天重复导出仍会命中同名，交给系统的“是否替换”提示兜住。
+        /// </summary>
+        public const string ExportDefaultFileNameFormat = "ShortCutList-{0:yyyy-MM-dd}.txt";
         public const string AlreadyImported = "选中的软件均已存在于快捷列表中，无需重复导入。";
         public const string PleaseSelectSoftware = "请先勾选需要导入的软件！";
         public const string ScanStatusFormat = "共扫描到 {0} 个应用 (新发现 {1} 个)，已勾选 {2} 个待导入";
@@ -191,7 +198,7 @@ namespace ALTRun.Services
         public const string TooltipScanApps = "自动检索本机开始菜单与桌面软件，智能过滤并一键批量导入";
         public const string TooltipDeleteSelected = "删除表格中当前选中的快捷方式";
         public const string TooltipImportList = "支持导入 ShortCutList.txt / FavoriteList.txt / INI 等所有格式文件";
-        public const string TooltipExportList = "导出为标准 ShortCutList.txt";
+        public const string TooltipExportList = "导出为标准 ShortCutList 列表文件（文件名自动带日期）";
         public const string TooltipToggleTheme = "在预置的高质感主题间快速循环切换";
         public const string TooltipCheckUpdate = "检查 GitHub 最新版本与发布动态";
         public const string LabelHotKey = "⌨ 唤醒热键:";

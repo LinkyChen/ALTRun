@@ -570,6 +570,73 @@
     <Style x:Key="TipButton" TargetType="{x:Type Button}" BasedOn="{StaticResource AccentBtn}"/>
     <Style x:Key="TipButtonSecondary" TargetType="{x:Type Button}" BasedOn="{StaticResource ModernBtn}"/>
 
+    <!-- ── 列表（DataGrid）统一外观 ─────────────────────────────────────────
+         管理中心与扫描导入两个窗口原先各写一套行/单元格/表头样式，明细分隔线的
+         画法还不一致：一边用行模板的 Border 下边框（连续 1px 细线），另一边用
+         GridLinesVisibility=Horizontal（由 DataGrid 逐单元格绘制，行高偏小或有
+         单元格内边距时会看起来断断续续）。这里收成一套，两个窗口直接引用。
+
+         用法：DataGrid 上设
+           CellStyle   = {StaticResource ThemedDataGridCell}
+           RowStyle    = {StaticResource ThemedDataGridRow}
+           表头用 BasedOn={StaticResource ThemedDataGridColumnHeader} 再补字号/内边距
+         行底色不写进 RowStyle，交给 DataGrid 的 RowBackground / AlternatingRowBackground，
+         否则会把交替行底色顶掉。 -->
+    <Style x:Key="ThemedDataGridRow" TargetType="{x:Type DataGridRow}">
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type DataGridRow}">
+                    <!-- 分隔线由整行 Border 的下边框绘制，横贯整行且随行高自适应，
+                         不会像 GridLines 那样在单元格边界处断开 -->
+                    <Border x:Name="DgrBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1">
+                        <DataGridCellsPresenter SnapsToDevicePixels="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="DgrBorder" Property="Background" Value="{DynamicResource RowHoverBg}"/>
+                        </Trigger>
+                        <!-- 选中态：底色 + 左侧 4px 强调条（不是四边描边，避免与行分隔线叠成双线） -->
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="DgrBorder" Property="Background" Value="{DynamicResource RowSelectedBg}"/>
+                            <Setter TargetName="DgrBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="DgrBorder" Property="BorderThickness" Value="4,0,0,1"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 单元格：去掉系统蓝底、边框与虚线焦点框，让行模板的底色/分隔线透出来 -->
+    <Style x:Key="ThemedDataGridCell" TargetType="{x:Type DataGridCell}">
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type DataGridCell}">
+                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter SnapsToDevicePixels="True"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 表头：只定底色/边框/字重，字号与内边距留给各窗口按自身字号补 -->
+    <Style x:Key="ThemedDataGridColumnHeader" TargetType="{x:Type DataGridColumnHeader}">
+        <Setter Property="Background" Value="{DynamicResource HeaderBg}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+    </Style>
+
     <!-- 全局细滚动条：原先 8 个窗口全部沿用 Win32 原生灰色滚动条，
          在 12 套自定义主题（尤其深色）下是唯一没被美化的控件，观感割裂。
          这里统一为 4px 可见宽度的强调色胶囊（外层 8px 留出鼠标命中区），不设箭头按钮。 -->

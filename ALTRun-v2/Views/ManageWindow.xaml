@@ -243,66 +243,18 @@
                       GridLinesVisibility="Horizontal"
                       HorizontalGridLinesBrush="{DynamicResource GridLine}"
                       SelectionMode="Single"
+                      CellStyle="{StaticResource ThemedDataGridCell}"
+                      RowStyle="{StaticResource ThemedDataGridRow}"
                       SelectionChanged="ShortcutGrid_SelectionChanged"
                       PreviewMouseLeftButtonUp="ShortcutGrid_PreviewMouseLeftButtonUp"
                       PreviewMouseRightButtonUp="ShortcutGrid_PreviewMouseRightButtonUp">
 
-            <!-- 自定义单元格样式: 避免原生蓝色覆盖 -->
-            <DataGrid.CellStyle>
-                <Style TargetType="DataGridCell">
-                    <Setter Property="BorderThickness" Value="0"/>
-                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                    <Setter Property="Background" Value="Transparent"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="DataGridCell">
-                                <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                                    <ContentPresenter SnapsToDevicePixels="True"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </DataGrid.CellStyle>
-
-            <!-- 自定义整行样式: 柔和高对比度背景 + 4px 醒目左指示条 -->
-            <DataGrid.RowStyle>
-                <Style TargetType="DataGridRow">
-                    <Setter Property="SnapsToDevicePixels" Value="True"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="DataGridRow">
-                                <Border x:Name="DgrBorder"
-                                        Background="{TemplateBinding Background}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
-                                        BorderThickness="0,0,0,1">
-                                    <DataGridCellsPresenter SnapsToDevicePixels="True"/>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="DgrBorder" Property="Background" Value="{DynamicResource RowHoverBg}"/>
-                                    </Trigger>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="DgrBorder" Property="Background" Value="{DynamicResource RowSelectedBg}"/>
-                                        <Setter TargetName="DgrBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                        <Setter TargetName="DgrBorder" Property="BorderThickness" Value="4,0,0,1"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </DataGrid.RowStyle>
-
+            <!-- 行/单元格/表头样式统一取自 Themes/Controls.xaml，与扫描导入窗口同一套：
+                 连续 1px 行分隔线 + 选中行左侧 4px 强调条。此处只补表头字号与内边距。 -->
             <DataGrid.ColumnHeaderStyle>
-                <Style TargetType="DataGridColumnHeader">
-                    <Setter Property="Background" Value="{DynamicResource HeaderBg}"/>
-                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ThemedDataGridColumnHeader}">
                     <Setter Property="FontSize" Value="15"/>
-                    <Setter Property="FontWeight" Value="Bold"/>
                     <Setter Property="Padding" Value="16,12"/>
-                    <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
                 </Style>
             </DataGrid.ColumnHeaderStyle>
 
