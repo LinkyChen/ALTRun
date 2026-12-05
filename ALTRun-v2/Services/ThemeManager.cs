@@ -2,8 +2,10 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Color = System.Windows.Media.Color;
 using Application = System.Windows.Application;
@@ -270,18 +272,56 @@ namespace ALTRun.Services
             return Color.FromArgb(color.A, Mix(color.R), Mix(color.G), Mix(color.B));
         }
 
+        /// <summary>
+        /// 每个窗口最后一次请求的 DWM 明暗状态。窗口句柄尚未创建时（构造函数里调 ApplyTheme）
+        /// DWM 属性写不进去，先记在这里，等 SourceInitialized 再补一次。
+        /// 用弱表避免窗口关闭后因词典强引用而泄漏。
+        /// </summary>
+        private sealed class DwmThemeState
+        {
+            public bool IsDark;
+            public bool Hooked;
+        }
+
+        private static readonly ConditionalWeakTable<Window, DwmThemeState> DwmStates = new();
+
         public static void ApplyTheme(Window window, ThemeDefinition theme)
         {
             ApplyTheme(window.Resources, theme);
 
-            // 同步 DWM 窗口暗色标题栏特性
+            var state = DwmStates.GetValue(window, _ => new DwmThemeState());
+            // 主题热切换时即使窗口已存在也要更新缓存值，供后续延迟应用使用
+            state.IsDark = theme.IsDark;
+
+            // 句柄已存在（Loaded 之后、或主题热切换）：立即同步标题栏的沉浸式暗色属性
+            if (new WindowInteropHelper(window).Handle != IntPtr.Zero)
+            {
+                ApplyDwm(window, theme.IsDark);
+                return;
+            }
+
+            // 句柄还没创建（绝大多数窗口在构造函数里调用本方法）：DWM 调用会被 DwmHelper
+            // 直接跳过。挂一次 SourceInitialized，在 HWND 就绪后按最新主题补应用。
+            if (!state.Hooked)
+            {
+                state.Hooked = true;
+                window.SourceInitialized += (_, _) =>
+                {
+                    var pending = DwmStates.TryGetValue(window, out var s) ? s.IsDark : theme.IsDark;
+                    ApplyDwm(window, pending);
+                };
+            }
+        }
+
+        private static void ApplyDwm(Window window, bool isDark)
+        {
             try
             {
-                DwmHelper.ApplyModernWindowStyles(window, theme.IsDark);
+                DwmHelper.ApplyModernWindowStyles(window, isDark);
             }
             catch (Exception ex)
             {
-                AppLog.Write($"[ALTRun] ThemeManager.cs:255 静默异常: {ex.Message}");
+                AppLog.Write($"[ALTRun] ThemeManager.cs:ApplyDwm 静默异常: {ex.Message}");
             }
         }
 

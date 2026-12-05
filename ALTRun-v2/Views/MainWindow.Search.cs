@@ -264,46 +264,117 @@ namespace ALTRun.Views
             return _currentResult.Items[_selectedResultIndex];
         }
 
+        /// <summary>
+        /// 执行当前选中项。
+        /// <para>
+        /// 不在 UI 线程里跑 <c>Process.Start</c>：<c>UseShellExecute=true</c> 会对目标映像做安全验证，
+        /// 大体积 exe 首次启动实测可阻塞数秒（191 MB 的 omap.exe 冷启动 5.8s、热态 44ms），
+        /// 期间整个界面无响应。这里先隐藏窗口，再交给专用 STA 线程执行。
+        /// </para>
+        /// <para>
+        /// 必须是 STA 而不是线程池：<c>COPY:</c> 模式（计算结果回车复制）要写剪贴板，
+        /// <c>%c</c> 宏要读剪贴板，WPF 的 Clipboard 在 MTA 线程上会直接抛
+        /// "Current thread must be set to single thread apartment (STA)"。
+        /// </para>
+        /// </summary>
         private void ExecuteSelectedItem(bool runAsAdmin)
         {
-            if (GetSelectedResultItem() is ShortCutItem item)
+            if (GetSelectedResultItem() is not ShortCutItem item)
             {
-                string param = _currentResult.ExtractedParam;
-                bool success = CommandExecutor.Execute(item, param, runAsAdmin, out string? errorMessage, out ExecFailReason reason);
-
-                if (success)
-                {
-                    // 搜索结果是 Clone 副本，Freq 自增发生在副本上；按 Id 同步回原始配置项才能持久化
-                    var original = App.Config.Settings.ShortCuts.FirstOrDefault(x => x.Id == item.Id);
-                    if (original != null)
-                    {
-                        original.Freq = item.Freq;
-
-                        // 最近使用时间：空输入页"用过但没置顶"的那一档按它倒序排。
-                        // 必须落在原始项上（副本不会进配置），一次执行只写一次，不额外触发写盘——
-                        // 下面的 MarkDirty 会把 Freq 与 LastUsedAt 一起合并保存。
-                        original.LastUsedAt = DateTimeOffset.Now.ToUnixTimeSeconds();
-                    }
-                    App.Config.MarkDirty();
-                    HideWindow();
-                }
-                else if (reason == ExecFailReason.TargetMissing)
-                {
-                    // 只有"确实找不到目标"才提示"删除 or 检查"——这条提示带删除按钮，误判会引导误删
-                    ShowMissingFileTip(errorMessage ?? AppStrings.FileNotFound, item);
-                }
-                else if (reason == ExecFailReason.AccessDenied && !string.IsNullOrEmpty(errorMessage))
-                {
-                    // 没有权限：条目本身有效，提示窗不给删除按钮，避免误导
-                    ShowMissingFileTip(errorMessage, item, canDelete: false);
-                }
-                else if (reason == ExecFailReason.Other)
-                {
-                    // 其它未知失败：给中性提示，同样不提供删除按钮
-                    ShowMissingFileTip(AppStrings.LaunchFailedTip, item, canDelete: false);
-                }
-                // UserCancelled：用户已主动拒绝 UAC，静默返回，不弹任何窗口
+                return;
             }
+
+            string param = _currentResult.ExtractedParam;
+            // HideWindow 会清空输入框；失败后要把界面还回来时用它回填，用户还能接着改条目
+            string pendingQuery = SearchBox.Text;
+
+            // 先隐藏：按下执行键后界面立刻消失，不必等进程真正创建完成
+            HideWindow();
+
+            var worker = new Thread(() =>
+            {
+                bool success = false;
+                string? errorMessage = null;
+                ExecFailReason reason = ExecFailReason.Other;
+
+                try
+                {
+                    success = CommandExecutor.Execute(item, param, runAsAdmin, out errorMessage, out reason);
+                }
+                catch (Exception ex)
+                {
+                    // 后台线程未处理异常会直接终止进程；CommandExecutor 内部只包了 Process.Start，
+                    // 系统指令、环境变量展开等仍在 try 之外，这里兜住并降级成"启动失败"提示
+                    AppLog.Write($"[ALTRun] 后台启动未捕获异常: {item.CommandLine}", ex);
+                    success = false;
+                    reason = ExecFailReason.Other;
+                    errorMessage = AppStrings.LaunchFailedTip;
+                }
+
+                // 收尾必须回 UI 线程：Freq/LastUsedAt 要写回原始配置项，提示窗也是 UI 对象
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (success)
+                        {
+                            // 搜索结果是 Clone 副本，Freq 自增发生在副本上；按 Id 同步回原始配置项才能持久化
+                            var original = App.Config.Settings.ShortCuts.FirstOrDefault(x => x.Id == item.Id);
+                            if (original != null)
+                            {
+                                original.Freq = item.Freq;
+
+                                // 最近使用时间：空输入页"用过但没置顶"的那一档按它倒序排。
+                                // 必须落在原始项上（副本不会进配置），一次执行只写一次，不额外触发写盘——
+                                // 下面的 MarkDirty 会把 Freq 与 LastUsedAt 一起合并保存。
+                                original.LastUsedAt = DateTimeOffset.Now.ToUnixTimeSeconds();
+                            }
+                            App.Config.MarkDirty();
+                            return;
+                        }
+
+                        // UserCancelled：用户已主动拒绝 UAC，静默返回，不弹任何窗口
+                        if (reason == ExecFailReason.UserCancelled) return;
+
+                        // 失败时界面已经隐藏：提示窗以主窗口为 Owner，主窗口不可见会把提示一起藏掉，
+                        // 所以先把主界面还回来、回填刚才的输入，再按原分类给提示
+                        if (!IsVisible)
+                        {
+                            ShowAndActivate();
+                            SearchBox.Text = pendingQuery;
+                            SearchBox.CaretIndex = pendingQuery.Length;
+                            PerformSearch();
+                        }
+
+                        if (reason == ExecFailReason.TargetMissing)
+                        {
+                            // 只有"确实找不到目标"才提示"删除 or 检查"——这条提示带删除按钮，误判会引导误删
+                            ShowMissingFileTip(errorMessage ?? AppStrings.FileNotFound, item);
+                        }
+                        else if (reason == ExecFailReason.AccessDenied && !string.IsNullOrEmpty(errorMessage))
+                        {
+                            // 没有权限：条目本身有效，提示窗不给删除按钮，避免误导
+                            ShowMissingFileTip(errorMessage, item, canDelete: false);
+                        }
+                        else
+                        {
+                            // 其它未知失败：给中性提示，同样不提供删除按钮
+                            ShowMissingFileTip(AppStrings.LaunchFailedTip, item, canDelete: false);
+                        }
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    // 应用正在退出时 Dispatcher 已关闭，BeginInvoke 会抛；此时结果已无意义，记一笔即可
+                    AppLog.Write($"[ALTRun] 执行结果回投 UI 失败: {ex.Message}");
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "ALTRun.Execute"
+            };
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
         }
 
     }
