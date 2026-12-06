@@ -1012,7 +1012,10 @@ namespace ALTRun.Views
             var dialog = new WpfOpenFileDialog
             {
                 Filter = AppStrings.LegacyImportFilter,
-                Title = AppStrings.SelectLegacyTitle
+                Title = AppStrings.SelectLegacyTitle,
+                // 与导出对称：导出默认落在程序目录，导入也从程序目录开局，
+                // 「导出 → 隔天从程序目录导回」不用每次都手动跳目录。
+                InitialDirectory = AppDomain.CurrentDomain.BaseDirectory
             };
 
             if (dialog.ShowDialog() == true)
@@ -1071,7 +1074,11 @@ namespace ALTRun.Views
             {
                 Filter = AppStrings.LegacyExportFilter,
                 FileName = string.Format(AppStrings.ExportDefaultFileNameFormat, DateTime.Now),
-                Title = AppStrings.ExportLegacyTitle
+                Title = AppStrings.ExportLegacyTitle,
+                // 不指定 InitialDirectory 时，系统会用「上次访问过的文件夹」开局。
+                // 绿色软件常从 U 盘、下载目录或桌面直接启动，那个目录跟 ALTRun 毫无关系，
+                // 每次导出都要先手动跳一次。默认落在程序自己所在目录，符合「导出的列表就放程序旁边」的习惯。
+                InitialDirectory = AppDomain.CurrentDomain.BaseDirectory
             };
 
             if (dialog.ShowDialog() == true)
