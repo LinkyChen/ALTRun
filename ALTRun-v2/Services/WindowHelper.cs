@@ -7,9 +7,9 @@ using System.Windows.Media;
 namespace ALTRun.Services
 {
     /// <summary>
-    /// 让窗口尺寸始终落在**窗口所在显示器**的工作区（已排除任务栏）内，并居中显示。
+    /// 让窗口尺寸始终落在**鼠标所在显示器**的工作区（已排除任务栏）内，并在该显示器居中。
     /// 解决固定 Width/Height 在较矮屏幕上超出屏幕、顶部/底部被裁掉的问题，
-    /// 以及多显示器环境下原实现（SystemParameters.WorkArea 只代表主屏）把窗口摆到主屏的问题。
+    /// 以及多显示器环境下按窗口自身坐标定位导致窗口落在主屏的问题。
     /// </summary>
     public static class WindowHelper
     {
@@ -63,7 +63,7 @@ namespace ALTRun.Services
         {
             if (window == null) return;
 
-            Rect area = GetWorkArea(window);
+            Rect area = GetWorkAreaAtCursor(window);
             if (area.IsEmpty || area.Width <= 0 || area.Height <= 0) return;
 
             double maxW = Math.Max(320, area.Width - margin * 2);
@@ -139,29 +139,45 @@ namespace ALTRun.Services
         }
 
         /// <summary>
-        /// 对话框"工作区居中三件套"（ConfirmDialog / DeleteConfirm / TipWindow 原先各一份相同实现）：
-        /// 跟随宿主显示器限制 MaxHeight，并在 Loaded 后按实际尺寸居中
+        /// 对话框的鼠标屏幕居中（ConfirmDialog / DeleteConfirm / TipWindow 共用）：
+        /// 先按鼠标所在显示器限制 MaxHeight，再在 Loaded 后按实际尺寸居中到该显示器
         /// （SizeToContent 窗口必须等 Loaded 才拿得到实际尺寸）。
+        /// 不再跟随宿主窗口：弹窗从主界面打开时鼠标可能已移到另一块屏幕，
+        /// 用户要的是「鼠标在哪块屏，弹窗就落在那块屏中间」。
         /// </summary>
         /// <param name="window">待定位的对话框。</param>
-        /// <param name="owner">
-        /// 宿主窗口（决定跟随哪个显示器）。为 null 或尚未显示时改用鼠标所在显示器——
-        /// "发送到 ALTRun"场景主界面全程不显示（且可能停在屏幕外 -30000），
-        /// 按它的坐标选显示器会把弹窗算到离屏位置。
-        /// </param>
         /// <param name="minMaxHeight">MaxHeight 下限，保证极矮屏幕上内容仍可滚动展示。</param>
         /// <param name="margin">距工作区边缘的预留量。</param>
-        public static void CenterInWorkArea(Window window, Window? owner, double minMaxHeight, double margin = 40)
+        public static void CenterInWorkArea(Window window, double minMaxHeight, double margin = 40)
         {
-            Rect area = (owner != null && owner.IsVisible) ? GetWorkArea(owner) : GetWorkAreaAtCursor(window);
-            window.MaxHeight = Math.Max(minMaxHeight, area.Height - margin);
+            Rect area = GetWorkAreaAtCursor(window);
+            if (!area.IsEmpty && area.Height > 0)
+            {
+                window.MaxHeight = Math.Max(minMaxHeight, area.Height - margin);
+            }
 
+            CenterAtLoaded(window);
+        }
+
+        /// <summary>
+        /// 固定尺寸窗口（AddShortcut / WelcomeWizard）用同一口径定位，但不改动 MaxHeight。
+        /// </summary>
+        public static void CenterFixedWindowAtCursor(Window window)
+        {
+            CenterAtLoaded(window);
+        }
+
+        // 定位放在 Loaded：窗口此时才有真实尺寸；鼠标屏幕在 Loaded 时重新取一次，
+        // 避免「按键时鼠标在 A 屏、弹窗真正显示时已移到 B 屏」却仍落在 A 屏。
+        private static void CenterAtLoaded(Window window)
+        {
             window.Loaded += (_, _) =>
             {
-                double left = area.Left + (area.Width - window.ActualWidth) / 2;
-                double top = area.Top + (area.Height - window.ActualHeight) / 2;
-                window.Left = Math.Max(area.Left, left);
-                window.Top = Math.Max(area.Top, top);
+                Rect area = GetWorkAreaAtCursor(window);
+                if (area.IsEmpty || area.Width <= 0 || area.Height <= 0) return;
+
+                window.Left = Math.Max(area.Left, area.Left + (area.Width - window.ActualWidth) / 2);
+                window.Top = Math.Max(area.Top, area.Top + (area.Height - window.ActualHeight) / 2);
             };
         }
 

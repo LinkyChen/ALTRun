@@ -45,8 +45,8 @@ namespace ALTRun.Views
                 CheckButton.Content = AppStrings.BtnGotIt;
             }
 
-            // 跟随宿主显示器居中（收编到 WindowHelper.CenterInWorkArea，三个对话框共用）
-            WindowHelper.CenterInWorkArea(this, owner, minMaxHeight: 160);
+            // 一律居中到鼠标所在显示器（与其余窗口口径统一），不再跟随宿主窗口
+            WindowHelper.CenterInWorkArea(this, minMaxHeight: 160);
 
             // 打开瞬间的键盘抑制（收编到 WindowHelper.SuppressInitialKeys，与 DeleteConfirmWindow 共用）：
             // 用户按住回车执行条目时，系统会持续投递重复 KeyDown，落在提示窗上会把按钮按掉

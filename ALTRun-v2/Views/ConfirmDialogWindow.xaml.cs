@@ -45,9 +45,8 @@ namespace ALTRun.Views
             // 无 Owner 时本窗 Topmost=true 且 ShowInTaskbar=false，行为一致。
             if (owner != null && owner.IsVisible) Owner = owner;
 
-            // 跟随宿主显示器居中（收编到 WindowHelper.CenterInWorkArea，三个对话框共用）；
-            // 无可用宿主时回退到鼠标所在显示器
-            WindowHelper.CenterInWorkArea(this, owner, minMaxHeight: 240);
+            // 一律居中到鼠标所在显示器（与其余窗口口径统一），不再跟随宿主窗口
+            WindowHelper.CenterInWorkArea(this, minMaxHeight: 240);
 
             if (focusSecondary && !single)
             {

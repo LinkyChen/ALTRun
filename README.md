@@ -5,12 +5,12 @@
 ![ALTRun Logo](Res/Carracho.ico)
 
 **专为 Windows 10 与 Windows 11 深度打造的现代化极速启动器**  
-*极简键盘交互 · 沉浸 Fluent Design · 拼音首字母模糊检索 · 零依赖绿色单文件*
+*极简键盘交互 · 沉浸 Fluent Design · 拼音首字母模糊检索 · 绿色免安装，可选零依赖自包含分发*
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D4?logo=windows)](https://www.microsoft.com/)
 [![Version](https://img.shields.io/badge/Version-2.0.9-success)](#)
 [![Framework](https://img.shields.io/badge/.NET-8.0%20WPF-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
-[![Size](https://img.shields.io/badge/Size-~216KB-brightgreen)](#)
+[![Size](https://img.shields.io/badge/Size-754KB%20%2F%2065MB-brightgreen)](#)
 
 </div>
 
@@ -28,7 +28,7 @@
 - 支持**拼音首字母与全拼模糊检索**（打 `wx` $\to$ `微信`，打 `yy` $\to$ `网易云音乐`）；
 - 引入**命令行终端直接执行**（`>` 前缀）与**即时数学计算器**（`=` 前缀）；
 - 完美支持 **2K / 4K 屏幕 Per-Monitor V2 矢量级高清缩放**；
-- 绿色独立运行，打包产物仅 **~216 KB**，空闲常驻内存经过纯软件渲染与工作集主动修剪优化，稳定保持在 **~1 MB** 极低水平。
+- 绿色独立运行：框架依赖版打包产物约 **754 KB**（目标机需已装 .NET 8 Desktop Runtime），自包含版约 **65 MiB**（内嵌运行时，可拷到没装 .NET 的电脑直接跑）；呼出时工作集约 **150 MB**（自包含版约 200 MB 以上，视列表规模浮动），隐藏满 5 分钟会主动裁剪一次工作集，落到 **~1.1 MB**，再次呼出立即回升。
 ![altrun1](https://github.mianao.info/https://raw.githubusercontent.com/harry10086/picx-images-hosting/master/altrun/altrun1.webp)
 ---
 
@@ -37,7 +37,7 @@
 ## 1. 现代化视觉体验 (Win10 / Win11 Fluent & 12款精调主题)
 
 - **DWM 原生特性**：享受 Win11 系统级圆角、立体发光投影、失焦淡出动效。
-- **窗口随心拖拽移动与呼出自动复位**：支持按住顶部提示区、底部状态栏或空白边框自由拖拽移动；呼出时自动恢复屏幕黄金视线居中位置（无需记忆临时偏移坐标）。
+- **窗口随心拖拽移动与呼出自动复位**：支持按住顶部提示区、底部状态栏或空白边框自由拖拽移动；呼出时按鼠标当前所在显示器居中（多屏不会跑到主屏），所有弹窗同样落在鼠标所在显示器正中，无需记忆临时偏移坐标。
 - **窗口尺寸自由拉伸与持久记忆**：四边和四角均可自由缩放拉伸，右下角带有微质感调整手柄（ResizeGrip），尺寸调整后自动持久记忆。
 - **12款设计师主题自由切换（5款暗色 + 7款亮色）**：
   - **🌙 暗色系列**：`黑曜灵动` (Raycast极客风)、`东京之夜` (经典深靛紫)、`赛博薄荷` (护眼极客黑绿)、`暖咖摩卡` (Catppuccin温润拿铁)、`经典系统` (Win11 原生深蓝)；
@@ -247,7 +247,13 @@ dotnet run --project ALTRun-v2/ALTRun.csproj
 ```powershell
 dotnet publish ALTRun-v2/ALTRun.csproj -c Release -r win-x64 --no-self-contained -p:PublishSingleFile=true -o Bin-v2
 ```
-构建完成后，在 `Bin-v2/` 目录下将生成纯绿色的 `ALTRun.exe`（单文件仅 ~216 KB），拷贝到任意目录直接运行即可！
+构建完成后，在 `Bin-v2/` 目录下将生成纯绿色的 `ALTRun.exe`（单文件约 754 KB），拷贝到任意目录直接运行即可！注意这是框架依赖版，目标机需已安装 .NET 8 Desktop Runtime；若有未装 .NET 的电脑，改用自包含发布：
+
+```powershell
+dotnet publish ALTRun-v2/ALTRun.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o Bin-v2-sc
+```
+
+自包含版产物约 65 MiB，且**不是单个 exe**：`wpfgfx_cor3.dll`、`PresentationNative_cor3.dll`、`PenImc_cor3.dll`、`D3DCompiler_47_cor3.dll`、`vcruntime140_cor3.dll` 这 5 个 WPF 原生库必须与 exe 放在同一目录，缺一个就启动即崩（`0xC000041D`，无任何提示），分发时请整目录打包。
 
 ---
 
@@ -282,6 +288,7 @@ dotnet publish ALTRun-v2/ALTRun.csproj -c Release -r win-x64 --no-self-contained
     - **滚动条**：滑块仍随行数伸缩，但设 36px 下限，几百上千条时也抓得住；可拖区域由 4px 扩到 8px；
     - **置顶图标语义对齐**：菜单文字描述的是「将要执行的动作」，图标此前却跟着「当前状态」走，两态正好颠倒；现统一对齐动作——写「置顶」给图钉，写「取消置顶」给实心 ×，配色跟随主题；
     - **导出 / 导入默认定位到程序目录 (v2.0.9.50)**：这两个对话框此前不指定初始目录，系统便用「上次访问过的文件夹」开局——绿色软件常从 U 盘、下载目录或桌面直接启动，那个目录跟 ALTRun 毫无关系，每次导出都要先手动跳一次。现默认落在程序自己所在目录（`AppDomain.CurrentDomain.BaseDirectory`），导出的 `ShortCutList-*.txt` 就躺在程序旁边，隔天导回也不用再找；「浏览程序」保持系统默认，因为找 exe 通常在自己的安装目录；
+    - **窗口跟随鼠标所在显示器居中 (v2.0.9.51)**：此前主界面水平居中但垂直固定在 22% 高度，弹窗按宿主窗口或主屏居中——多屏下鼠标在副屏、窗口却跑到主屏。现所有 8 类窗口（主界面、管理中心、扫描导入、添加编辑、欢迎向导、确认弹窗、删除确认、未找到提示）统一按「鼠标当前所在显示器」的工作区正中落点，并在 `Loaded` 时重读一次鼠标位置，避免按键到开窗之间指针跨屏；
     - **其他细节**：欢迎向导跟随当前主题（不再固定浅色）；单选框改用与复选框一致的现代样式；扫描窗口筛选加 120ms 防抖，连续输入不再逐字重建列表；托盘常驻状态不再每次启动强行改写，尊重用户手动收进溢出区的选择；管理中心的「新建项」占位条目彻底不落盘。
   - ⚡ **执行不再阻塞界面 (v2.0.9.49)**：
     - 输入快捷词后按空格，此前会卡住 5 秒以上。根因是启动外部程序走的是系统外壳调用（等价于资源管理器双击），会对目标文件做一次完整的数字签名校验，程序越大越慢（191 MB 的目标单次约 4 秒），而这段同步逻辑直接跑在界面线程上，几秒内窗口不收输入、不重绘；

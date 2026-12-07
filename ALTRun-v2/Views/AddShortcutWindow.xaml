@@ -7,7 +7,7 @@
         MinWidth="480"
         MinHeight="420"
         SizeToContent="Height"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="Manual"
         Topmost="True"
         ResizeMode="NoResize"
         Background="{DynamicResource WindowBg}"

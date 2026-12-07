@@ -13,6 +13,7 @@ namespace ALTRun.Views
         public WelcomeWizardWindow()
         {
             InitializeComponent();
+            WindowHelper.CenterFixedWindowAtCursor(this);
             ApplyCurrentTheme();
         }
 

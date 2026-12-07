@@ -162,12 +162,13 @@ namespace ALTRun.Views
                     SystemController.LastForegroundWindow = currentFg;
                 }
 
-                // 呼出位置跟随鼠标所在显示器（含 DPI 换算），不再固定在主屏
+                // 呼出位置：先按鼠标当前坐标判定显示器（含 DPI 换算），再在该显示器工作区内居中，
+                // 与所有弹窗口径统一。此前垂直方向固定在 22% 高度处，现在改为正中间。
                 Rect workArea = WindowHelper.GetWorkAreaAtCursor(this);
                 double targetLeft = workArea.Left + (workArea.Width - Width) / 2;
-                double targetTop = workArea.Top + workArea.Height * 0.22;
+                double targetTop = workArea.Top + (workArea.Height - Height) / 2;
                 Left = Math.Max(workArea.Left + 10, Math.Min(targetLeft, workArea.Left + workArea.Width - Width - 10));
-                Top = Math.Max(workArea.Top + 20, Math.Min(targetTop, workArea.Top + workArea.Height - Height - 20));
+                Top = Math.Max(workArea.Top + 10, Math.Min(targetTop, workArea.Top + workArea.Height - Height - 10));
 
                 // 必须先 Show 再搜索：窗口处于 Hidden 时 ListBox 尚未进入可视树，
                 // 此时设置的 ItemsSource / SelectedIndex=0 会在 Show 后被布局重置为 -1。

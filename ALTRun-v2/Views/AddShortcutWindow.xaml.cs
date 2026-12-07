@@ -23,6 +23,7 @@ namespace ALTRun.Views
         public AddShortcutWindow(string shortCut, string name, string commandLine, ParamType paramType)
         {
             InitializeComponent();
+            WindowHelper.CenterFixedWindowAtCursor(this);
 
             TxtShortCut.Text = shortCut ?? string.Empty;
             TxtName.Text = name ?? string.Empty;

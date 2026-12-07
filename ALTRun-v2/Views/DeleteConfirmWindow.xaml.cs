@@ -32,8 +32,8 @@ namespace ALTRun.Views
             TxtCommandLine.Text = item?.CommandLine ?? string.Empty;
             Owner = owner;
 
-            // 跟随宿主显示器居中（收编到 WindowHelper.CenterInWorkArea，三个对话框共用）
-            WindowHelper.CenterInWorkArea(this, owner, minMaxHeight: 220);
+            // 一律居中到鼠标所在显示器（与其余窗口口径统一），不再跟随宿主窗口
+            WindowHelper.CenterInWorkArea(this, minMaxHeight: 220);
 
             try
             {
