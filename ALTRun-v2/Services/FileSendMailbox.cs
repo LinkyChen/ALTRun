@@ -67,7 +67,8 @@ namespace ALTRun.Services
                 string content = File.ReadAllText(MailboxPath, Encoding.UTF8);
                 var result = content.Split('\n')
                     .Select(x => x.Trim())
-                    .Where(x => x.Length > 0 && File.Exists(x))
+                    // 文件与文件夹都算有效目标：右键文件夹"发送到"同样要弹添加对话框
+                    .Where(x => x.Length > 0 && (File.Exists(x) || Directory.Exists(x)))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 

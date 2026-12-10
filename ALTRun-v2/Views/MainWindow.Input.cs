@@ -277,7 +277,8 @@ namespace ALTRun.Views
         /// </param>
         public void AddFilesAsShortcuts(IEnumerable<string> files, bool confirmReplace)
         {
-            var fileList = files.Where(f => !string.IsNullOrWhiteSpace(f) && File.Exists(f)).ToList();
+            // 文件与文件夹都可作为快捷目标：右键文件夹"发送到 ALTRun"要像文件一样弹添加对话框。
+            var fileList = files.Where(f => !string.IsNullOrWhiteSpace(f) && (File.Exists(f) || Directory.Exists(f))).ToList();
             if (fileList.Count == 0) return;
 
             // "发送到 ALTRun"是直接弹添加对话框的（主界面全程不显示），此时本窗口
@@ -297,7 +298,9 @@ namespace ALTRun.Views
             foreach (var file in fileList)
             {
                 string fileName = Path.GetFileName(file);
-                if (LooksLikeShortcutListFile(fileName))
+                bool isDirectory = Directory.Exists(file);
+                // 只有文件才可能是「列表文件」；同名文件夹不能走导入分支
+                if (!isDirectory && LooksLikeShortcutListFile(fileName))
                 {
                     var imported = App.Config.ImportFromLegacyFile(file)
                         .Where(item => usedPaths.Add(NormalizeDropPath(item.CommandLine)))
@@ -320,7 +323,8 @@ namespace ALTRun.Views
                 }
 
                 string normalized = NormalizeDropPath(file);
-                string baseName = Path.GetFileNameWithoutExtension(file);
+                // 文件夹名可能含点（如 "项目 v1.2"），去掉扩展名会把名字截断
+                string baseName = isDirectory ? fileName : Path.GetFileNameWithoutExtension(file);
 
                 if (confirmReplace)
                 {

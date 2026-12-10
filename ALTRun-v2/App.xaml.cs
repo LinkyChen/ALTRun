@@ -108,8 +108,10 @@ namespace ALTRun
                     {
                         isSilentStartup = true;
                     }
-                    else if (!string.IsNullOrWhiteSpace(arg) && File.Exists(arg))
+                    else if (!string.IsNullOrWhiteSpace(arg) && (File.Exists(arg) || Directory.Exists(arg)))
                     {
+                        // "发送到"既可能是文件也可能是文件夹：两者都作为目标交给添加对话框。
+                        // 此前只认 File.Exists，文件夹被静默丢弃，右键文件夹发送到只会呼出主窗口。
                         addFiles.Add(arg);
                     }
                 }
